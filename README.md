@@ -14,7 +14,15 @@ The first run asks for a display name. The app creates an eleven digit number. T
 
 ## Messaging
 
-Direct messages support reply, edit, forward, pin, star, copy, multi select, bulk delete, mark unread, scheduled sending, reminders, drafts, link previews, text formatting, spoilers, in chat search and message information. Formatting uses asterisks for bold, underscores for italic, tildes for strikethrough, backticks for monospace and double pipes for spoilers. Long messages and large files are split into parts and rebuilt on the other side. Media includes photos, video, files, voice notes and location. Each message shows sent, delivered and read state when the other side permits receipts.
+Direct messages support reply, edit, forward, pin, star, copy, multi select, bulk delete, mark unread, scheduled sending, reminders, drafts, link previews, text formatting, spoilers, in chat search and message information. Formatting uses asterisks for bold, underscores for italic, tildes for strikethrough, backticks for monospace and double pipes for spoilers. Long messages and large files are split into parts and rebuilt on the other side. Media includes photos, video, files, voice notes and location.
+
+## Message limits and delivery
+
+ntfy accepts a body of about 4 kB, so anything longer is cut into parts. Parts are measured in UTF-8 bytes rather than characters, which matters for emoji, accented text and long lines. The composer shows how many parts a long message will use.
+
+Every part carries a checksum. The receiver notices a part that never arrived, or arrived damaged, and asks the sender for exactly those parts, up to four times. The sender keeps its parts for fifteen minutes, so one dropped ntfy message no longer loses the whole text or file. If every retry fails the conversation shows an incomplete card with a button that asks again, instead of dropping the message silently. A failed outgoing message keeps a Retry button that resends the cached parts.
+
+Oversized control messages, such as an edit of a very long message, are split and rebuilt the same way. A 413 from ntfy makes the sender halve its part size, retry, and remember the size that worked. Each message shows sent, delivered and read state when the other side permits receipts.
 
 Drafts are saved as you type and restored when you reopen a chat. Scheduled messages send while the app is open. A message reminder creates a local notification at the chosen time. Link previews fetch a title and image for the first link in a message and can be disabled in Settings, Advanced.
 
