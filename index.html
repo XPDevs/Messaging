@@ -822,6 +822,10 @@
   .recv-card{display:flex;align-items:center;gap:12px;min-width:220px;max-width:100%}
   .recv-card .file-icon{background:linear-gradient(135deg,#1a73e8,#0b47a1);font-size:17px}
   .recv-card .file-meta{flex:1;min-width:0}
+  .msg-retry{border:none;cursor:pointer;background:rgba(229,57,53,.14);color:#e53935;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:6px}
+  .msg-retry.primary{background:rgba(var(--primary-rgb),.16);color:var(--primary)}
+  .send-hint{display:none;font-size:11px;line-height:1.45;color:#8a8f94;padding:0 16px 7px;text-align:right}
+  .send-hint.show{display:block}
   .call-state-note{font-size:11px;color:#8a8f94;min-height:14px;letter-spacing:.02em}
   .call-screen.exp-call-ui .call-state-note{color:rgba(255,255,255,.55)}
   .call-data-toggle{
@@ -1055,6 +1059,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
         </button>
       </div>
+      <div class="send-hint" id="sendHint" aria-live="polite"></div>
       <div class="content-warning">Public on your ntfy server. Photos and voice notes are kept by the server for about 3 hours and the app saves a local copy. Vault Lock keeps what you send unreadable without the passcode.</div>
     </div>
   </main>
@@ -1671,7 +1676,7 @@
 
   function buildBubble(m){
     /* a file that is still being cut into chunks (or is being rebuilt) */
-    if (m.upload && m.upload.total > 1 && m.upload.sent < m.upload.total){
+    if (m.upload && m.status !== 'failed' && m.upload.total > 1 && m.upload.sent < m.upload.total){
       const pct = Math.max(3, Math.round(m.upload.sent / m.upload.total * 100));
       const card = el('div', 'recv-card');
       card.appendChild(el('div', 'file-icon', m.mine ? 'OUT' : 'IN'));
@@ -1776,6 +1781,7 @@
     } else {
       bubble.appendChild(document.createTextNode(m.text || ''));
     }
+    if (m.note) bubble.appendChild(el('div', 'file-sub', m.note));
     return bubble;
   }
 
@@ -1810,7 +1816,24 @@
     if (m.mine){
       const label = m.status === 'sending' ? 'Sending' : m.status === 'failed' ? 'Failed' : (m.read ? 'Read' : 'Sent');
       const t = el('span', 'status-tick' + (m.read ? ' read' : ''), label);
+      if (m.status === 'failed') t.title = m.failReason || 'Not delivered';
       meta.appendChild(t);
+      if (m.status === 'failed'){
+        const again = el('button', 'msg-retry', 'Retry');
+        again.title = 'Send this message again, reusing the parts that are still cached';
+        again.addEventListener('click', ev => { ev.stopPropagation(); retryOutgoing(m); });
+        meta.appendChild(again);
+      }
+    }
+    if (!m.mine && m.incomplete){
+      const again = el('button', 'msg-retry primary', m.kind === 'text' ? 'Ask again' : 'Get the rest');
+      again.title = 'Ask the sender to resend only the missing parts';
+      again.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const chat = activeChat();
+        if (m.kind === 'text') requestTextRepair(chat, m); else requestFileRepair(chat, m);
+      });
+      meta.appendChild(again);
     }
     row.appendChild(meta);
 
@@ -2017,38 +2040,68 @@
     finally { clearTimeout(timer); }
   }
 
+  /* One ntfy POST with the retries worth doing: 429, 5xx and network stalls are
+     tried again, a 413 is reported so the caller can shrink the payload, and a
+     4xx that will never succeed is not retried in a loop. */
+  async function postControlBody(topic, body, opts){
+    opts = opts || {};
+    if (LOCAL_ONLY) return { id:null, error:'Local file mode. Use a local server or https.' };
+    const qs = opts.noQuery ? '' : ('?title=' + encodeURIComponent(ownCode()) + (opts.ephemeral ? '&cache=no' : ''));
+    let last = { id:null, error:'Network error' };
+    for (let attempt = 0; attempt < 3; attempt++){
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), opts.timeout || 12000);
+      try {
+        const res = await fetch(ntfyUrl(topic) + qs, {
+          method:'POST', body, signal: ctl.signal, headers: opts.headers || undefined
+        });
+        if (res.ok){
+          const j = await res.json().catch(() => null);
+          if (j && j.id){ seenIds.add(j.id); return { id:j.id, error:null }; }
+          return { id:null, error:'ntfy did not return a message id' };
+        }
+        const extra = await res.text().catch(() => '');
+        last = { id:null, error:'HTTP ' + res.status + (extra ? ': ' + extra.slice(0, 80) : ''), status:res.status };
+        if (res.status === 413){ last.tooLarge = true; return last; }
+        if (res.status !== 429 && res.status < 500) return last;
+        const ra = Number(res.headers && res.headers.get && res.headers.get('Retry-After')) || 0;
+        if (attempt < 2) await new Promise(r => setTimeout(r, ra > 0 ? Math.min(5000, ra * 1000) : 700 * (attempt + 1)));
+      } catch(err){
+        last = { id:null, error: err && err.name === 'AbortError' ? 'Request timed out' : ((err && err.message) || 'Network error') };
+        if (attempt < 2) await new Promise(r => setTimeout(r, 700 * (attempt + 1)));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return last;
+  }
+
+  /* A control message too big for one body (a long edit, a big poll, a long
+     status caption) is sent as 'cx' parts and rebuilt by the other side. Before
+     this it failed with 413 and the change was silently lost. */
+  async function sendControlSplit(topic, json, opts){
+    const cid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const parts = splitByBytes(json, CONTROL_PART_BYTES);
+    if (parts.length > MAX_PARTS) return { id:null, error:'That message is too long to send' };
+    let firstId = null;
+    for (let i = 0; i < parts.length; i++){
+      const body = state.name + ': ' + CTL_RAW + JSON.stringify({ t:'cx', cid, i, n:parts.length, m:parts[i] });
+      const r = await postControlBody(topic, body, { timeout: opts.timeout, ephemeral: opts.ephemeral });
+      if (!r.id) return { id:null, error:r.error || 'network error', status:r.status };
+      if (!firstId) firstId = r.id;
+    }
+    return { id:firstId, error:null };
+  }
+
   async function sendControlEx(codeOrTopic, obj, opts){
     opts = opts || {};
     const topic = codeOrTopic || (activeChat() ? activeChat().code : null);
     if (!topic) return { id:null, error:'No active chat' };
     const json = JSON.stringify(obj);
     const body = state.name + ': ' + (opts.raw ? CTL_RAW + json : CTL_MAGIC + b64EncodeUtf8(json));
-    const bodyBytes = new TextEncoder().encode(body).length;
-    if (bodyBytes > 3900) return { id:null, error:'Payload too large (' + bodyBytes + ' B)', status:413 };
-    if (LOCAL_ONLY) return { id:null, error:'Local file mode. Use a local server or https.' };
-    const qs = '?title=' + encodeURIComponent(ownCode()) + (opts.ephemeral ? '&cache=no' : '');
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), opts.timeout || 12000);
-    try {
-      let res = await fetch(ntfyUrl(topic) + qs, { method:'POST', body, signal: ctl.signal });
-      if (res.status === 429 || res.status === 503){
-        /* ntfy rate limit: wait once and retry instead of losing the message */
-        const ra = Number(res.headers && res.headers.get && res.headers.get('Retry-After')) || 1;
-        await new Promise(r => setTimeout(r, Math.min(3000, Math.max(350, ra * 1000))));
-        res = await fetch(ntfyUrl(topic) + qs, { method:'POST', body, signal: ctl.signal });
-      }
-      if (!res.ok){
-        const extra = await res.text().catch(() => '');
-        return { id:null, error:'HTTP ' + res.status + (extra ? ': ' + extra.slice(0, 80) : ''), status:res.status };
-      }
-      const j = await res.json().catch(() => null);
-      if (j && j.id){ seenIds.add(j.id); return { id:j.id, error:null }; }
-      return { id:null, error:'ntfy did not return a message id' };
-    } catch(err){
-      return { id:null, error: err && err.name === 'AbortError' ? 'Request timed out' : ((err && err.message) || 'Network error') };
-    } finally {
-      clearTimeout(timer);
-    }
+    if (textBytes(body) <= TEXT_BODY_LIMIT) return postControlBody(topic, body, opts);
+    if (opts.noSplit) return { id:null, error:'Payload too large (' + textBytes(body) + ' B)', status:413, tooLarge:true };
+    return sendControlSplit(topic, json, opts);
   }
   async function sendControl(codeOrTopic, obj, ephemeral){
     const r = await sendControlEx(codeOrTopic, obj, { ephemeral:!!ephemeral });
@@ -2682,6 +2735,36 @@
     if (focused && msg.eventId) sendControl(chat.code, { t:'s', id: msg.eventId }, true);
   }
 
+  /* A control message that arrived in 'cx' parts is glued back together here
+     before the normal control handler sees it. */
+  function collectControlPart(chat, from, c, base){
+    if (!c.cid) return;
+    const total = Math.max(1, Number(c.n) || 1);
+    if (total > MAX_PARTS) return;
+    const key = from + '|' + c.cid;
+    let entry = CTL_PARTS.get(key);
+    if (!entry || entry.total !== total){
+      entry = { total, got: new Array(total).fill(null), filled: 0, at: Date.now() };
+      CTL_PARTS.set(key, entry);
+    }
+    const i = Math.max(0, Math.min(total - 1, Number(c.i) || 0));
+    if (entry.got[i] == null){ entry.got[i] = String(c.m == null ? '' : c.m); entry.filled++; }
+    entry.at = Date.now();
+    const now = Date.now();
+    CTL_PARTS.forEach((v, k) => { if (now - v.at > 120000) CTL_PARTS.delete(k); });
+    if (entry.filled < entry.total) return;
+    CTL_PARTS.delete(key);
+    let obj = null;
+    try { obj = JSON.parse(entry.got.join('')); } catch(_){ return; }
+    handleControl(chat, from, obj, base);
+  }
+
+  function dispatchControl(chat, from, c, base){
+    if (!c) return;
+    if (c.t === 'cx'){ collectControlPart(chat, from, c, base); return; }
+    handleControl(chat, from, c, base);
+  }
+
   function handleControl(chat, from, c, base){
     const find = id => chat.messages.find(m => m.eventId === id);
     let changed = false;
@@ -2717,6 +2800,9 @@
       case 'v_keep': { if (callActive && callConnected) callRxLastPacketAt = Date.now(); return; }
       /* ---- chunked pieces of a long text message ---- */
       case 'tp': { receiveTextPart(chat, from, c, base); return; }
+      /* ---- gap repair: the receiver asks, the sender resends ---- */
+      case 'tpr': { if (c.tid) resendTextParts(chat, c.tid, c.i); return; }
+      case 'fpr': { if (c.fid) resendFileParts(chat, c.fid, c.i); return; }
       /* ---- encryption key exchange ---- */
       case 'pk': {
         if (from === state.name || chat.group) return;
@@ -2802,14 +2888,14 @@
 
     if (text.indexOf(CTL_RAW) === 0){
       let c = null; try { c = JSON.parse(text.slice(CTL_RAW.length)); } catch(_){}
-      if (c) handleControl(chat, name, c, base);
+      if (c) dispatchControl(chat, name, c, base);
       return;
     }
     if (text.indexOf(CTL_MAGIC) === 0){
       let c = null;
       const raw = text.slice(CTL_MAGIC.length);
       try { c = JSON.parse(b64DecodeUtf8(raw)); } catch(_){ try { c = JSON.parse(raw); } catch(__){} }
-      if (c) handleControl(chat, name, c, base);
+      if (c) dispatchControl(chat, name, c, base);
       return;
     }
     handleIncomingTextPayload(chat, name, base, text);
@@ -2923,11 +3009,11 @@
     const chat = activeChat(); if (!chat) return;
     const name = state.name;
     const quote = replyTarget ? { id: replyTarget.eventId, s: replyTarget.sender, x: snippet(replyTarget) } : null;
-    input.value = ''; autoResize(); cancelReply();
+    input.value = ''; autoResize(); updateSendHint(); cancelReply();
 
     if (lockArmed && vaultAvailable() && !quote){
       const pass = await askPasscode({ title:'Lock message', desc:'Set a passcode.', ok:'Lock & send' });
-      if (pass === null){ input.value = text; autoResize(); return; }
+      if (pass === null){ input.value = text; autoResize(); updateSendHint(); return; }
       const payload = await vaultEncryptText(pass, text);
       const msg = { id:newId(), text, sender:name, time:Date.now(), mine:true, status:'sending', locked:true, kind:'text' };
       chat.messages.push(msg); saveChats(); rerender();
@@ -2949,29 +3035,68 @@
      together in order. If ntfy still says 413 the part size is halved and the
      upload restarts; the size that worked is remembered for next time.
 
-       text  -> control messages { t:'tp', tid, i, n, m }  (~1.6 kB each)
+     Parts are sized in UTF-8 bytes, not characters, because emoji, accents and
+     line breaks cost more than one byte each. Sender and receiver both keep
+     what they sent or received for a while, and a receiver that notices a gap
+     asks for exactly the missing parts, so one dropped ntfy message no longer
+     costs the whole text or file.
+
+       text  -> control messages { t:'tp', tid, i, n, m, s }  (~2.4 kB each)
        files -> PUT attachments carrying { fid, p, tp } in the Message header
+       gap   -> { t:'tpr', tid, i:[...] } and { t:'fpr', fid, i:[...] } resends
      Nothing leaves ntfy.sh: no third-party upload host, no other transport.
      ======================================================================= */
-  const TEXT_PART_CHARS  = 1600;
-  const CHUNK_START_BYTES = 512 * 1024;   // first guess for a big file
-  const CHUNK_MIN_BYTES   = 48 * 1024;    // never go below this
-  const CHUNK_MAX_FILE    = 25 * 1024 * 1024;
+  const TEXT_PART_BYTES    = 2400;  // payload budget for one part of a text
+  const TEXT_BODY_LIMIT    = 3800;  // one whole ntfy body must stay under this
+  const TEXT_SINGLE_BYTES  = 3200;  // above this a text is split up front
+  const CONTROL_PART_BYTES = 2000;  // oversized control messages are split too
+  const MAX_PARTS          = 600;   // sanity cap for inbound part counts
+  const CHUNK_START_BYTES  = 512 * 1024;   // first guess for a big file
+  const CHUNK_MIN_BYTES    = 48 * 1024;    // never go below this
+  const CHUNK_MAX_FILE     = 25 * 1024 * 1024;
+  const PART_TTL_MS        = 15 * 60 * 1000;  // how long a sender keeps parts to resend
+  const PART_RECV_TTL_MS   = 10 * 60 * 1000;  // abandoned half-received files
+  const PART_RETRY_MS      = [8000, 20000, 45000, 90000];
   const PARTS = new Map();        // fid -> file being rebuilt from chunks
-  const TEXT_PARTS = new Map();   // tid -> long text being rebuilt
+  const TEXT_PARTS = new Map();   // from|tid -> long text being rebuilt
+  const TEXT_SENDS = new Map();   // tid -> text parts the sender can resend
+  const FILE_SENDS = new Map();   // fid -> file parts the sender can resend
+  const CTL_PARTS = new Map();    // from|cid -> oversized control message being rebuilt
 
   function textBytes(s){ return new TextEncoder().encode(String(s == null ? '' : s)).length; }
 
-  /* Split a string without ever cutting an emoji (surrogate pair) in half. */
-  function splitByCodePoints(s, size){
+  /* Tiny checksum so a clipped or corrupted part is spotted and asked for
+     again instead of being glued into a message that only looks right. */
+  function partSig(s){
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++){
+      h ^= s.charCodeAt(i);
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return s.length.toString(36) + '.' + (h >>> 0).toString(36);
+  }
+
+  /* Split by UTF-8 cost, including the bytes JSON escaping adds, and never cut
+     a surrogate pair in half. */
+  function splitByBytes(s, budget){
     const out = [];
     let i = 0;
     while (i < s.length){
-      let end = Math.min(s.length, i + size);
-      if (end < s.length){
-        const code = s.charCodeAt(end - 1);
-        if (code >= 0xD800 && code <= 0xDBFF) end--;
+      let end = i, used = 0;
+      while (end < s.length){
+        const cp = s.codePointAt(end);
+        const width = cp > 0xFFFF ? 2 : 1;
+        const ch = s.charCodeAt(end);
+        let cost;
+        if (ch === 34 || ch === 92 || ch === 9 || ch === 10 || ch === 13 || ch === 8 || ch === 12) cost = 2;
+        else if (ch < 0x20) cost = 6;
+        else cost = textBytes(s.substr(end, width));
+        if (used + cost > budget && end > i) break;
+        used += cost;
+        end += width;
+        if (used >= budget) break;
       }
+      if (end === i){ const cp = s.codePointAt(i); end = i + (cp > 0xFFFF ? 2 : 1); }
       out.push(s.slice(i, end));
       i = end;
     }
@@ -2989,20 +3114,18 @@
 
   async function postText(chat, body, msg, headers){
     if (LOCAL_ONLY){ msg.status = 'failed'; toast('Local file mode. Run a local server to send.'); saveChats(); rerender(); return; }
-    if (textBytes(body) <= 3400){
-      try {
-        const res = await fetchWithTimeout(ntfyUrl(chat.code), { method:'POST', body, headers }, 20000);
-        if (res.status !== 413){
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const j = await res.json().catch(() => null);
-          if (j && j.id){ msg.eventId = j.id; seenIds.add(j.id); }
+    if (textBytes(body) <= TEXT_SINGLE_BYTES){
+      const r = await postControlBody(chat.code, body, { headers: headers, noQuery: true, timeout: 20000 });
+      if (!r.tooLarge){
+        if (r.id){
+          msg.eventId = r.id;
           msg.status = 'sent';
           saveChats(); rerender();
           return;
         }
-      } catch(err){
         msg.status = 'failed';
-        toast('Send failed: ' + ((err && err.message) || 'network error'));
+        msg.failReason = r.error || 'network error';
+        toast('Send failed: ' + msg.failReason);
         saveChats(); rerender();
         return;
       }
@@ -3010,51 +3133,249 @@
     await postTextChunked(chat, body, msg);
   }
 
+  /* Part caches hold real bytes, so they are swept instead of growing for the
+     life of the tab. */
+  function sweepPartCaches(){
+    const now = Date.now();
+    TEXT_SENDS.forEach((v, k) => { if (now - v.at > PART_TTL_MS) TEXT_SENDS.delete(k); });
+    FILE_SENDS.forEach((v, k) => { if (now - v.at > PART_TTL_MS) FILE_SENDS.delete(k); });
+    PARTS.forEach((v, k) => { if (!v.rebuilding && now - v.started > PART_RECV_TTL_MS) PARTS.delete(k); });
+    TEXT_PARTS.forEach((v, k) => { if (!v.timer && now - v.at > PART_RECV_TTL_MS) TEXT_PARTS.delete(k); });
+    CTL_PARTS.forEach((v, k) => { if (now - v.at > 120000) CTL_PARTS.delete(k); });
+  }
+
+  function learnedTextBytes(){
+    const v = Number(localStorage.getItem('ntfy_text_bytes')) || 0;
+    return (v >= 600 && v <= 3600) ? v : 0;
+  }
+  function rememberTextBytes(n){
+    if (!n || n < 600 || n > 3600) return;
+    try { localStorage.setItem('ntfy_text_bytes', String(Math.round(n))); } catch(_){}
+  }
+
+  async function sendTextPart(code, entry, tid, i){
+    const body = state.name + ': ' + CTL_RAW + JSON.stringify({
+      t:'tp', tid, i, n: entry.parts.length, m: entry.parts[i], s: entry.sigs[i]
+    });
+    return postControlBody(code, body, { timeout: 20000 });
+  }
+
+  /* Resend some, or all, parts of a text that is still in the sender cache.
+     Used by the automatic repair loop and by a manual retry. */
+  async function resendTextParts(chat, tid, indices){
+    const entry = TEXT_SENDS.get(tid);
+    if (!entry) return { ok:false, error:'parts expired' };
+    if (Date.now() - entry.at > PART_TTL_MS){ TEXT_SENDS.delete(tid); return { ok:false, error:'parts expired' }; }
+    const list = (Array.isArray(indices) && indices.length ? indices : entry.parts.map((_, i) => i))
+      .map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 0 && n < entry.parts.length);
+    for (const i of list){
+      const r = await sendTextPart((chat && chat.code) || entry.code, entry, tid, i);
+      if (!r.id) return { ok:false, error:r.error || 'network error' };
+    }
+    entry.at = Date.now();
+    return { ok:true };
+  }
+
   async function postTextChunked(chat, body, msg){
+    sweepPartCaches();
     const cut = body.indexOf(': ');
     const hasName = cut > 0 && cut <= 40;
     const payload = hasName ? body.slice(cut + 2) : body;
-    const parts = splitByCodePoints(payload, TEXT_PART_CHARS);
     const tid = 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    msg.upload = { sent: 0, total: parts.length };
-    saveChats();
-    if (state.activeCode === chat.code) renderMessages();
-    for (let i = 0; i < parts.length; i++){
-      const r = await sendControlEx(chat.code, { t:'tp', tid, i, n: parts.length, m: parts[i] }, { raw:true, timeout:20000 });
-      if (!r.id){
-        msg.status = 'failed';
+    let budget = learnedTextBytes() || TEXT_PART_BYTES;
+    let parts = splitByBytes(payload, budget);
+    if (parts.length > MAX_PARTS){
+      msg.status = 'failed';
+      msg.failReason = 'message too long to split';
+      toast('That message is too long to split safely. Shorten it a little.', 5000);
+      saveChats(); rerender();
+      return;
+    }
+
+    msg.tid = tid;
+    msg.status = 'sending';
+    delete msg.failReason;
+
+    for (let round = 0; round < 3; round++){
+      const entry = { code: chat.code, chat, parts, sigs: parts.map(partSig), at: Date.now() };
+      TEXT_SENDS.set(tid, entry);
+      msg.upload = { sent: 0, total: parts.length };
+      saveChats();
+      if (state.activeCode === chat.code) renderMessages();
+
+      let failure = null, sent = 0;
+      for (let i = 0; i < parts.length; i++){
+        const r = await sendTextPart(chat.code, entry, tid, i);
+        if (!r.id){ failure = r; break; }
+        if (i === 0 && !msg.eventId){ msg.eventId = r.id; seenIds.add(r.id); }
+        sent = i + 1;
+        msg.upload.sent = sent;
+        saveChats();
+        if (state.activeCode === chat.code) renderMessages();
+      }
+
+      if (!failure){
+        rememberTextBytes(budget);
+        msg.status = 'sent';
         delete msg.upload;
-        toast('Send failed while splitting the message: ' + (r.error || 'network error'));
         saveChats(); rerender();
         return;
       }
-      if (i === 0){ msg.eventId = r.id; seenIds.add(r.id); }
-      msg.upload.sent = i + 1;
-      saveChats();
-      if (state.activeCode === chat.code) renderMessages();
+
+      if (failure.tooLarge && budget > 600){
+        budget = Math.max(600, Math.floor(budget / 2));
+        parts = splitByBytes(payload, budget);
+        if (parts.length > MAX_PARTS) break;
+        toast('ntfy refused that size (413), retrying in smaller parts', 3200);
+        continue;
+      }
+
+      msg.status = 'failed';
+      msg.failReason = failure.error || 'network error';
+      delete msg.upload;
+      saveChats(); rerender();
+      toast('Stopped after part ' + sent + ' of ' + parts.length + ': ' + msg.failReason +
+        '. The other side can ask for the missing parts, or tap the message to retry.', 6500);
+      return;
     }
-    msg.status = 'sent';
+
+    msg.status = 'failed';
+    msg.failReason = 'could not be cut small enough for ntfy';
     delete msg.upload;
     saveChats(); rerender();
+    toast('Send failed: the message could not be cut small enough for ntfy.', 5000);
   }
 
   /* ---- receiving a long text that was split ---- */
   function receiveTextPart(chat, from, c, base){
     if (!c || !c.tid) return;
     const total = Math.max(1, Number(c.n) || 1);
-    let entry = TEXT_PARTS.get(c.tid);
-    if (!entry){ entry = { total, got: new Array(total).fill(null), filled: 0, at: Date.now() }; TEXT_PARTS.set(c.tid, entry); }
+    if (total > MAX_PARTS) return;
+    const key = from + '|' + c.tid;
+    let entry = TEXT_PARTS.get(key);
+    if (!entry || entry.total !== total){
+      entry = { total, tid: c.tid, from, chat, base, got: new Array(total).fill(null),
+        filled: 0, at: Date.now(), tries: 0, timer: null };
+      TEXT_PARTS.set(key, entry);
+    }
     const i = Math.max(0, Math.min(total - 1, Number(c.i) || 0));
-    if (entry.got[i] == null){ entry.got[i] = c.m || ''; entry.filled++; }
+    const part = String(c.m == null ? '' : c.m);
+    /* a part that does not match its checksum counts as missing */
+    if (c.s && partSig(part) !== String(c.s)){ armTextRepair(key, entry); return; }
+    if (entry.got[i] == null){ entry.got[i] = part; entry.filled++; }
+    entry.at = Date.now();
     if (entry.filled >= entry.total){
-      TEXT_PARTS.delete(c.tid);
-      const text = entry.got.map(x => x == null ? '' : x).join('');
-      handleIncomingTextPayload(chat, from, base, text);
+      if (entry.timer){ clearTimeout(entry.timer); entry.timer = null; }
+      TEXT_PARTS.delete(key);
+      /* an earlier placeholder is replaced by the real message, not joined by it */
+      if (chat.messages.some(x => x.incomplete && x.tid === entry.tid)){
+        chat.messages = chat.messages.filter(x => !(x.incomplete && x.tid === entry.tid));
+      }
+      handleIncomingTextPayload(chat, from, entry.base || base, entry.got.join(''));
       return;
     }
-    // drop abandoned half-received texts after ten minutes
-    const now = Date.now();
-    TEXT_PARTS.forEach((v, k) => { if (now - v.at > 600000) TEXT_PARTS.delete(k); });
+    armTextRepair(key, entry);
+  }
+
+  /* Wait a little, then ask the sender for exactly the parts that are missing.
+     That is the redundancy: the sender keeps its parts for fifteen minutes, so
+     one dropped ntfy message no longer loses the whole text. */
+  function armTextRepair(key, entry){
+    if (entry.timer) return;
+    if (entry.tries >= PART_RETRY_MS.length){ finishPartialText(key, entry); return; }
+    const delay = PART_RETRY_MS[entry.tries];
+    entry.timer = setTimeout(async () => {
+      entry.timer = null;
+      const missing = [];
+      for (let i = 0; i < entry.total; i++) if (entry.got[i] == null) missing.push(i);
+      if (!missing.length) return;
+      entry.tries++;
+      await sendControlEx(entry.chat.code, { t:'tpr', tid: entry.tid, i: missing }, { raw:true, ephemeral:true });
+      armTextRepair(key, entry);
+    }, delay);
+  }
+
+  /* Nothing is dropped silently: if parts never arrive, the conversation shows
+     what happened and keeps a button that asks for them again. */
+  function finishPartialText(key, entry){
+    TEXT_PARTS.delete(key);
+    if (entry.timer){ clearTimeout(entry.timer); entry.timer = null; }
+    const missing = [];
+    for (let i = 0; i < entry.total; i++) if (entry.got[i] == null) missing.push(i);
+    if (!missing.length) return;
+    const chat = entry.chat;
+    if (!chat) return;
+    if (chat.messages.some(x => x.incomplete && x.tid === entry.tid)) return;
+    const msg = Object.assign({}, entry.base || {}, {
+      sender: entry.from, kind:'text', text:'', incomplete:true, status:'received',
+      tid: entry.tid, missing, total: entry.total,
+      note: 'Long message incomplete: ' + missing.length + ' of ' + entry.total +
+        ' parts did not arrive. The sender can send them again for fifteen minutes.'
+    });
+    deliver(chat, msg);
+    notifyMsg({ sender: entry.from, text:'A long message could not be received in full' });
+  }
+
+  async function requestTextRepair(chat, m){
+    if (!chat || !m || !m.tid) return;
+    await sendControlEx(chat.code, { t:'tpr', tid: m.tid, i: m.missing || null }, { raw:true, ephemeral:true });
+    toast('Asked for the missing parts again');
+  }
+
+  async function requestFileRepair(chat, m){
+    if (!chat || !m || !m.fid) return;
+    await sendControlEx(chat.code, { t:'fpr', fid: m.fid, i: null }, { raw:true, ephemeral:true });
+    toast('Asked for the rest of the file');
+  }
+
+  /* Retry one of my own failed messages with the parts that are still cached,
+     so a retry sends exactly the same bytes and the other side can fill gaps. */
+  async function retryOutgoing(m){
+    const chat = state.chats.find(c => (c.messages || []).includes(m));
+    if (!chat || m.status !== 'failed') return;
+    m.status = 'sending';
+    delete m.failReason;
+    saveChats(); renderMessages();
+    try {
+      if (m.kind === 'text'){
+        const cached = m.tid && TEXT_SENDS.get(m.tid);
+        if (cached && Date.now() - cached.at < PART_TTL_MS){
+          const r = await resendTextParts(chat, m.tid, null);
+          if (r.ok){ m.status = 'sent'; delete m.upload; saveChats(); rerender(); return; }
+        }
+        await sendTextPayload(chat, state.name, m.text || '', m.quote || null, m);
+        if (m.status !== 'sent') m.status = 'failed';
+        saveChats(); rerender();
+        return;
+      }
+      if (m.fid && FILE_SENDS.has(m.fid)){
+        const r = await resendFileParts(chat, m.fid, null);
+        m.status = r.ok ? 'sent' : 'failed';
+        if (!r.ok) m.failReason = r.error || 'upload failed';
+        if (r.ok) delete m.upload;
+        saveChats(); rerender();
+        return;
+      }
+    } catch(err){
+      m.status = 'failed';
+      m.failReason = (err && err.message) || 'network error';
+      saveChats(); rerender();
+      return;
+    }
+    toast('The parts expired. Send the message again.', 4000);
+  }
+
+  /* The composer says how a long message will be handled, so nobody wonders
+     why one message shows up in pieces. */
+  function updateSendHint(){
+    const hint = $('sendHint'), input = $('messageInput');
+    if (!hint || !input) return;
+    const bytes = textBytes(input.value || '');
+    if (bytes <= TEXT_SINGLE_BYTES){ hint.className = 'send-hint'; hint.textContent = ''; return; }
+    const parts = Math.max(2, Math.ceil(bytes / TEXT_PART_BYTES));
+    hint.className = 'send-hint show';
+    hint.textContent = humanSize(bytes) + ' · long message, sent in about ' + parts +
+      ' parts with retries and gap repair';
   }
 
   /* ---- uploading a file in parts ---- */
@@ -3081,9 +3402,29 @@
     };
   }
 
+  /* Send some, or all, parts of a file that is still in the sender cache.
+     The receiver asks for exactly the parts it is missing. */
+  async function resendFileParts(chat, fid, indices){
+    const entry = FILE_SENDS.get(fid);
+    if (!entry) return { ok:false, error:'parts expired' };
+    if (Date.now() - entry.at > PART_TTL_MS){ FILE_SENDS.delete(fid); return { ok:false, error:'parts expired' }; }
+    const total = entry.total;
+    const list = (Array.isArray(indices) && indices.length ? indices : Array.from({ length: total }, (_, i) => i))
+      .map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 0 && n < total);
+    for (const i of list){
+      const slice = entry.blob.slice(i * entry.chunkSize, Math.min(entry.blob.size, (i + 1) * entry.chunkSize));
+      const r = await uploadAttachmentPart(chat, slice, entry.meta, i, total,
+        entry.fileName + '.' + String(i + 1).padStart(3, '0') + 'of' + total);
+      if (r.error) return { ok:false, error:r.error };
+    }
+    entry.at = Date.now();
+    return { ok:true };
+  }
+
   async function sendAttachment(opts){
     const chat = activeChat(); if (!chat || !opts || !opts.blob) return;
     if (opts.blob.size > CHUNK_MAX_FILE){ toast('File too large (max 25 MB)'); return; }
+    sweepPartCaches();
 
     const name = state.name;
     const quote = replyTarget ? { id: replyTarget.eventId, s: replyTarget.sender, x: snippet(replyTarget) } : null;
@@ -3135,6 +3476,10 @@
         const total = Math.max(1, Math.ceil(blob.size / chunkSize));
         const fid = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + 'a' + attempt;
         meta.fid = fid; meta.tp = total;
+        msg.fid = fid;
+        /* keep the bytes so a missing part can be sent again on request */
+        FILE_SENDS.set(fid, { code: chat.code, chat, blob, chunkSize, total,
+          meta: Object.assign({}, meta), fileName, at: Date.now() });
         msg.upload = { sent: 0, total };
         saveChats();
         if (state.activeCode === chat.code) renderMessages();
@@ -3171,44 +3516,94 @@
       delete msg.upload;
     } catch(err){
       msg.status = 'failed';
+      msg.failReason = (err && err.message) || 'unknown error';
       delete msg.upload;
-      toast('Send failed: ' + ((err && err.message) || 'unknown error'), 5000);
+      toast('Send failed: ' + msg.failReason, 5000);
     }
     saveChats(); rerender();
   }
 
   /* ---- receiving a file that arrived in parts ---- */
   function collectAttachmentPart(chat, base, meta, att){
+    if (!meta.fid) return;
     const total = Math.max(1, Number(meta.tp) || 1);
+    if (total > MAX_PARTS) return;
     const idx = Math.max(0, Math.min(total - 1, Number(meta.p) || 0));
     let entry = PARTS.get(meta.fid);
+
     if (!entry){
-      const msg = Object.assign({}, base, {
-        sender: meta.n || 'Remote', kind: meta.k || 'file',
-        fileName: meta.fn || (att && att.name) || 'file',
-        size: Number(meta.sz) || 0, text: meta.c || '', quote: meta.q || null,
-        duration: meta.du || null, mime: meta.m || 'application/octet-stream',
-        locked: !!meta.l, status: 'receiving', upload: { sent: 0, total }
-      });
-      if (meta.l) msg.cipher = { salt: meta.s, iv: meta.i };
-      if (meta.ce){ msg.enc = true; msg.cipherIv = meta.iv || ''; }
-      deliver(chat, msg);
-      entry = { msg, chatCode: chat.code, parts: new Map(), total, started: Date.now() };
+      /* a part that is delivered twice must not create a second file */
+      if (chat.messages.some(x => x.fid === meta.fid && x.status === 'received')) return;
+      /* a failed rebuild is reused, so asking for the parts again does not
+         leave a second copy of the same file in the conversation */
+      let msg = chat.messages.find(x => x.fid === meta.fid && (x.status === 'failed' || x.incomplete));
+      if (msg){
+        msg.status = 'receiving';
+        msg.incomplete = false;
+        msg.note = null;
+        msg.upload = { sent: 0, total };
+      } else {
+        msg = Object.assign({}, base, {
+          sender: meta.n || 'Remote', kind: meta.k || 'file',
+          fileName: meta.fn || (att && att.name) || 'file',
+          size: Number(meta.sz) || 0, text: meta.c || '', quote: meta.q || null,
+          duration: meta.du || null, mime: meta.m || 'application/octet-stream',
+          locked: !!meta.l, status: 'receiving', upload: { sent: 0, total }
+        });
+        if (meta.l) msg.cipher = { salt: meta.s, iv: meta.i };
+        if (meta.ce){ msg.enc = true; msg.cipherIv = meta.iv || ''; }
+        deliver(chat, msg);
+      }
+      msg.fid = meta.fid;
+      entry = { msg, fid: meta.fid, chatCode: chat.code, chat, parts: new Map(), total,
+        started: Date.now(), tries: 0, timer: null, attempts: 0 };
       PARTS.set(meta.fid, entry);
     }
+
     if (att && att.url && !entry.parts.has(idx)){
       entry.parts.set(idx, att.url);
-      entry.msg.upload.sent = entry.parts.size;
+      entry.msg.upload = { sent: entry.parts.size, total: entry.total };
       if (state.activeCode === entry.chatCode) renderMessages();
     }
+
     if (entry.parts.size >= entry.total) finishIncomingAttachment(meta.fid, entry);
+    else armFileRepair(meta.fid, entry);
 
     const now = Date.now();
-    PARTS.forEach((v, k) => { if (now - v.started > 600000) PARTS.delete(k); });
+    PARTS.forEach((v, k) => { if (!v.rebuilding && now - v.started > PART_RECV_TTL_MS) PARTS.delete(k); });
+  }
+
+  function armFileRepair(fid, entry){
+    if (entry.timer) return;
+    if (entry.tries >= PART_RETRY_MS.length){ markFileIncomplete(fid, entry); return; }
+    const delay = PART_RETRY_MS[entry.tries];
+    entry.timer = setTimeout(async () => {
+      entry.timer = null;
+      const missing = [];
+      for (let i = 0; i < entry.total; i++) if (!entry.parts.has(i)) missing.push(i);
+      if (!missing.length) return;
+      entry.tries++;
+      await sendControlEx(entry.chatCode, { t:'fpr', fid, i: missing }, { raw:true, ephemeral:true });
+      armFileRepair(fid, entry);
+    }, delay);
+  }
+
+  function markFileIncomplete(fid, entry){
+    if (entry.timer){ clearTimeout(entry.timer); entry.timer = null; }
+    PARTS.delete(fid);
+    entry.msg.status = 'failed';
+    entry.msg.incomplete = true;
+    entry.msg.fid = fid;
+    entry.msg.note = 'Some parts of this file never arrived (' + entry.parts.size + ' of ' + entry.total + ').';
+    entry.msg.upload = { sent: entry.parts.size, total: entry.total };
+    saveChats();
+    if (state.activeCode === entry.chatCode) renderMessages();
+    toast('A file stopped at part ' + entry.parts.size + ' of ' + entry.total + '. Tap it to ask for the rest.', 5000);
   }
 
   async function finishIncomingAttachment(fid, entry){
     const msg = entry.msg;
+    entry.rebuilding = true;
     try {
       const blobs = [];
       for (let i = 0; i < entry.total; i++){
@@ -3226,6 +3621,8 @@
       msg.size = blob.size;
       delete msg.upload;
       msg.status = 'received';
+      msg.incomplete = false;
+      delete msg.note;
       if (msg.locked){
         // ciphertext only: unlocking decrypts it locally with the passcode
         msg.attachUrl = URL.createObjectURL(blob);
@@ -3238,16 +3635,29 @@
         msg.attachUrl = URL.createObjectURL(blob);
       }
       msg.receivedAt = Date.now();
+      entry.done = true;
       saveChats();
       if (state.activeCode === entry.chatCode) renderMessages();
       notifyMsg(msg);
     } catch(err){
-      msg.status = 'failed';
-      delete msg.upload;
-      if (state.activeCode === entry.chatCode) renderMessages();
-      toast('A file could not be rebuilt: ' + ((err && err.message) || 'parts expired'), 5000);
+      entry.attempts = (entry.attempts || 0) + 1;
+      /* a download that failed once is tried again before the file is lost */
+      if (entry.attempts < 3){
+        setTimeout(() => finishIncomingAttachment(fid, entry), 1500 * entry.attempts);
+      } else {
+        entry.done = true;
+        msg.status = 'failed';
+        msg.incomplete = true;
+        msg.fid = fid;
+        delete msg.upload;
+        msg.note = 'This file could not be put back together: ' + ((err && err.message) || 'parts expired');
+        saveChats();
+        if (state.activeCode === entry.chatCode) renderMessages();
+        toast('A file could not be rebuilt: ' + ((err && err.message) || 'parts expired'), 5000);
+      }
     } finally {
-      PARTS.delete(fid);
+      entry.rebuilding = false;
+      if (entry.done) PARTS.delete(fid);
     }
   }
 
@@ -4996,6 +5406,7 @@
   let lastTypingSent = 0;
   $('messageInput').addEventListener('input', () => {
     autoResize();
+    updateSendHint();
     const now = Date.now();
     if (now - lastTypingSent > 2500){ lastTypingSent = now; sendControl(null, { t:'t' }, true); }
   });
