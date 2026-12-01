@@ -1,5 +1,35 @@
-const CACHE = 'ntfy-chat-v5';
-const SHELL = ['./', './index.html', './favicon.ico', './manifest.json', './ringtone.mp3', './icon-192.png', './icon-512.png'];
+const CACHE = 'ntfy-chat-v7';
+const SHELL = [
+  './',
+  './index.html',
+  './call.html',
+  './manifest.json',
+  './favicon.ico',
+  './assets/css/base.css',
+  './assets/css/layout.css',
+  './assets/css/messages.css',
+  './assets/css/composer.css',
+  './assets/css/ui.css',
+  './assets/css/screens.css',
+  './assets/css/responsive.css',
+  './assets/css/call.css',
+  './assets/js/core.js',
+  './assets/js/transport.js',
+  './assets/js/persistence.js',
+  './assets/js/crypto.js',
+  './assets/js/connection.js',
+  './assets/js/messages.js',
+  './assets/js/audio.js',
+  './assets/js/voice.js',
+  './assets/js/main.js',
+  './assets/js/app.js',
+  './assets/js/call.js',
+  './assets/img/icon-192.png',
+  './assets/img/icon-512.png',
+  './assets/audio/ringtone.mp3',
+  './vendor/qr/qrcode.js',
+  './vendor/qr/jsQR.js'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(

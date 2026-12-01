@@ -1,0 +1,26 @@
+/* call - Styles for the standalone call page. */
+
+    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#10151f;color:#f5f7fb}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0,#24344b 0,#10151f 57%)}
+    button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}button:focus-visible,input:focus-visible{outline:3px solid #8cbcff;outline-offset:3px}
+    .card{width:min(100%,440px);padding:32px;border:1px solid #ffffff16;border-radius:28px;background:#151d2a;box-shadow:0 24px 80px #0005}
+    .brand{display:flex;align-items:center;gap:10px;color:#b6c7de;font-size:13px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+    .brand-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#2b72db;color:#fff;font-size:16px}
+    h1{font-size:clamp(26px,5vw,34px);letter-spacing:-.035em;margin:28px 0 8px;line-height:1.15}
+    .intro,.hint{color:#9cacc1;line-height:1.55;font-size:14px}.intro{margin:0 0 24px}
+    label{display:block;font-size:12px;color:#b8c7da;font-weight:700;margin-bottom:8px}
+    .room-row{display:flex;gap:8px}input[type=text]{width:100%;min-width:0;border:1px solid #39475b;border-radius:12px;background:#0f1723;color:#fff;padding:12px 14px;font-size:16px;letter-spacing:.1em}
+    button{border:0;border-radius:12px;font-weight:700;transition:background .15s,transform .15s}button:not(:disabled):active{transform:scale(.98)}
+    .secondary{padding:12px 15px;background:#2c3b50;color:#ecf3ff;white-space:nowrap}.secondary:hover:not(:disabled){background:#3a4b63}
+    .hint{font-size:12px;margin:10px 0 0}.status{display:flex;align-items:center;gap:8px;color:#a7b7c9;font-size:13px;margin:20px 0 0;min-height:20px}.dot{width:8px;height:8px;flex:none;border-radius:50%;background:#778698}.dot.online{background:#57d28c}.dot.error{background:#ff8a85}
+    .qr-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.qr-actions button{font-size:13px}.qr-panel{text-align:center;margin-top:14px;padding:16px;border:1px solid #39475b;border-radius:14px;background:#0f1723}.qr-panel canvas{width:min(100%,220px);height:auto;background:white;image-rendering:pixelated}.qr-panel video{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;background:#000}.qr-panel p{color:#a7b7c9;font-size:12px;line-height:1.5}.qr-panel button{font-size:13px}
+    .call-panel{margin-top:26px;padding-top:24px;border-top:1px solid #ffffff12;text-align:center}
+    .avatar{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;margin:0 auto 16px;background:linear-gradient(135deg,#4169a9,#233b5d);box-shadow:0 0 0 9px #ffffff08;color:#edf5ff}
+    .avatar svg{width:34px;height:34px}.call-title{margin:0;font-size:19px;font-weight:700}.call-state{min-height:22px;margin:6px 0 0;color:#a7b7c9;font-size:14px}.timer{font-variant-numeric:tabular-nums;color:#83c1ff;font-size:14px;margin:7px 0 0;min-height:20px}
+    .controls{display:flex;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap}.control{display:flex;flex-direction:column;align-items:center;gap:7px;border:0;background:none;color:#c5d2e2;padding:0;font-size:12px;font-weight:600;min-width:66px}.control-icon{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#2a384b;color:#eef5ff}.control[aria-pressed=true] .control-icon{background:#e7eef9;color:#192536}.control svg{width:21px;height:21px}
+    .call-actions{display:flex;gap:10px;justify-content:center;margin-top:24px}.primary,.danger,.accept{padding:13px 24px;min-width:130px;color:white}.primary{background:#2d78e4}.primary:hover:not(:disabled){background:#3988f8}.danger{background:#c94650}.danger:hover{background:#df5360}.accept{background:#268f5a}.accept:hover{background:#30a66b}
+    .settings{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:26px;color:#a7b7c9;font-size:13px}.settings label{margin:0;font-size:13px;font-weight:500;cursor:pointer}.settings input{accent-color:#4c9aff;width:16px;height:16px}
+    .privacy{font-size:11px;line-height:1.5;color:#8191a6;text-align:center;margin:18px 0 0}.notice{min-height:20px;color:#f6bf8c;font-size:13px;text-align:center;margin:12px 0 0;line-height:1.4}.hidden{display:none!important}
+    @media(max-width:480px){body{padding:12px}.card{padding:24px 20px}h1{margin-top:24px}}
+  
