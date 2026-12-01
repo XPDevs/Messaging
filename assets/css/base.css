@@ -1,0 +1,52 @@
+/* base - Design tokens, reset, typography and shared element defaults. */
+
+  /* ===== 1.1 Color Palette ===== */
+  :root{
+    --bg:#ffffff;
+    --text:#1f1f1f;
+    --sidebar:#f0f4f9;
+    --content-bg:#ffffff;
+    --input-bg:#f0f4f9;
+    --border:#dee2e6;
+    --primary:#1a73e8;
+    --primary-rgb:26,115,232;
+    --user-msg-bg:#f0f4f9;
+    --active-item:#e2e7ed;
+    --modal-bg:#ffffff;
+  }
+  body.dark{
+    --bg:#131314;
+    --text:#e3e3e3;
+    --sidebar:#1e1f20;
+    --content-bg:#131314;
+    --input-bg:#1e1f20;
+    --border:#444746;
+    --primary:#1a73e8;
+    --primary-rgb:26,115,232;
+    --user-msg-bg:#282a2c;
+    --active-item:#333537;
+    --modal-bg:#1e1f20;
+  }
+
+  /* ===== Reset / base ===== */
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0}
+  body{
+    font-family:"Inter","Segoe UI",Roboto,sans-serif;
+    font-size:16px;line-height:1.6;
+    background:var(--bg);color:var(--text);
+    overflow:hidden;overscroll-behavior:none;
+  }
+  button{font-family:inherit;font-size:inherit}
+  button:not(:disabled){cursor:pointer}
+  button,input,textarea{ -webkit-tap-highlight-color:transparent }
+  button:focus-visible,input:focus-visible,textarea:focus-visible{
+    outline:2px solid var(--primary);outline-offset:2px
+  }
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{scroll-behavior:auto !important;animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+  }
+  button:disabled{opacity:.5}
+  svg{display:block}
+  input,textarea{font-family:inherit}
+

@@ -1,0 +1,51 @@
+/* composer - The message input bar, attachments, recording state and send controls. */
+  /* ===== 2.2 Input area / composer ===== */
+  .input-container{
+    width:100%;max-width:820px;margin:0 auto;
+    padding:0 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .reply-preview{
+    display:none;align-items:center;gap:10px;
+    background:var(--input-bg);border-left:3px solid var(--primary);
+    border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px;
+  }
+  .reply-preview.show{display:flex}
+  .reply-preview .rp-main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .reply-preview .rp-title{font-weight:600;color:var(--primary);font-size:12px}
+  .reply-preview .rp-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
+  .composer-tools{display:flex;align-items:center;gap:4px;margin-bottom:8px;min-height:34px;flex-wrap:wrap}
+  .tool-btn{
+    background:transparent;border:none;padding:7px;border-radius:9px;
+    opacity:.72;color:var(--text);display:flex;align-items:center;justify-content:center;
+    transition:0.2s ease;min-width:40px;min-height:38px;
+  }
+  .tool-btn:hover{background:rgba(128,128,128,0.12);opacity:1}
+  .tool-btn.active{opacity:1;color:var(--primary);background:rgba(var(--primary-rgb),0.15)}
+  .tool-btn.recording{color:#ff4d4d;background:rgba(255,77,77,0.14);animation:pulse 1s infinite}
+  .tool-hint{font-size:12px;color:#aaa;margin-left:4px}
+  .rec-timer{font-size:13px;color:#ff4d4d;font-weight:700;display:none;align-items:center;gap:6px}
+  .rec-timer.show{display:flex}
+  .rec-cancel{display:none;align-items:center;justify-content:center;background:rgba(255,77,77,0.14);color:#ff4d4d;border:none;border-radius:9px;min-width:40px;min-height:38px;cursor:pointer;padding:7px}
+  .rec-cancel.show{display:flex}
+  .rec-cancel:hover{background:rgba(255,77,77,0.26)}
+  .input-area{
+    display:flex;align-items:flex-end;gap:8px;
+    background:var(--input-bg);border:1px solid transparent;
+    border-radius:32px;padding:6px 8px 6px 18px;
+    transition:background 0.2s ease,border-color .2s ease;
+  }
+  .input-area:focus-within{background:var(--bg);border:1px solid var(--border)}
+  .input-area textarea{
+    flex:1;padding:12px 0;border:none;background:transparent;color:var(--text);
+    font-size:16px;line-height:1.5;outline:none;
+    resize:none;max-height:130px;min-height:24px;
+  }
+  .send-btn{
+    width:44px;height:44px;border-radius:50%;border:none;
+    background:var(--primary);color:#fff;flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+    transition:0.2s ease;
+  }
+  .send-btn:hover{opacity:.9}
+  .content-warning{font-size:11.5px;text-align:center;margin-top:10px;color:#70757a;line-height:1.5}
+

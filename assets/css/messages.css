@@ -1,0 +1,106 @@
+/* messages - Message bubbles, quotes, reactions, media cards and media blocks. */
+  /* ===== Messages ===== */
+  .message{
+    max-width:85%;margin-bottom:20px;
+    display:flex;flex-direction:column;position:relative;
+    animation:messagePop 0.2s ease;
+  }
+  .message.in{align-self:flex-start}
+  .message.out{align-self:flex-end;align-items:flex-end}
+  .bubble{
+    padding:10px 16px;border-radius:22px;
+    font-size:16px;line-height:1.55;word-break:break-word;white-space:pre-wrap;
+    position:relative;
+  }
+  .message.in .bubble{background:var(--input-bg);border-bottom-left-radius:6px}
+  .message.out .bubble{background:var(--user-msg-bg);border-bottom-right-radius:6px}
+  .message.urgent .bubble{border:1px solid #ff4d4d}
+  .message.highlight .bubble{animation:flash 1.2s ease}
+  .message-meta{display:flex;align-items:center;gap:6px;font-size:11px;color:#aaa;margin-top:5px}
+  .lock-badge{font-size:11px}
+  .status-tick{font-size:11px}
+  .status-tick.read{color:var(--primary);font-weight:700}
+  .message-actions{
+    position:absolute;top:50%;transform:translateY(-50%);
+    display:flex;gap:4px;opacity:0;transition:0.2s ease;
+  }
+  .message.in .message-actions{right:-8px;transform:translate(100%,-50%)}
+  .message.out .message-actions{left:-8px;transform:translate(-100%,-50%)}
+  .message:hover .message-actions,.message.latest .message-actions{opacity:1}
+  .action-btn{
+    padding:6px;background:var(--input-bg);border:1px solid var(--border);
+    border-radius:8px;opacity:.75;display:flex;color:var(--text);
+    transition:0.2s ease;
+  }
+  .action-btn:hover{opacity:1;background:var(--active-item);transform:scale(1.1)}
+  body.dark .action-btn:hover{background:rgba(255,255,255,0.1)}
+  .day-separator{
+    align-self:center;font-size:12px;color:#aaa;background:var(--input-bg);
+    padding:4px 12px;border-radius:20px;margin:8px 0 16px;
+  }
+  .greeting{
+    display:block;font-size:1.7rem;font-weight:600;opacity:.8;
+    margin:auto;text-align:center;padding:24px 8px;
+  }
+  .greeting-sub{display:block;font-size:15px;font-weight:400;margin-top:12px;opacity:.75;line-height:1.6}
+  .greeting-sub b{color:var(--primary)}
+
+  /* ===== Quotes (replies) ===== */
+  .quote{
+    display:flex;flex-direction:column;gap:1px;
+    border-left:3px solid var(--primary);padding:4px 10px;margin-bottom:6px;
+    background:rgba(var(--primary-rgb),0.08);border-radius:6px;font-size:13px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .quote b{font-size:12px;color:var(--primary)}
+  .quote span{opacity:.75}
+
+  /* ===== Reactions ===== */
+  .reactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .reaction-chip{
+    display:flex;align-items:center;gap:3px;font-size:12px;
+    background:var(--input-bg);border:1px solid var(--border);
+    border-radius:14px;padding:2px 8px;transition:0.2s ease;
+  }
+  .reaction-chip.mine{border-color:var(--primary);background:rgba(var(--primary-rgb),0.15)}
+  .reaction-chip:hover{transform:scale(1.06)}
+
+  /* ===== Images / media ===== */
+  .image-bubble{padding:4px}
+  .chat-image{max-width:min(300px,70vw);max-height:320px;border-radius:18px;display:block;cursor:pointer;object-fit:cover;background:var(--input-bg)}
+  .image-caption{padding:6px 8px 2px 8px;font-size:14px}
+  audio{max-width:250px;height:40px}
+  .file-chip{
+    display:flex;align-items:center;gap:10px;min-width:200px;
+  }
+  .file-icon{
+    width:40px;height:40px;border-radius:12px;background:var(--primary);
+    display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;font-size:18px;
+  }
+  .file-meta{display:flex;flex-direction:column;min-width:0}
+  .file-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+  .file-sub{font-size:11px;color:#aaa}
+  .loc-card{display:flex;flex-direction:column;gap:6px}
+  .loc-map{
+    width:min(280px,66vw);height:150px;border-radius:14px;object-fit:cover;
+    background:var(--input-bg);display:block;
+  }
+  .loc-link{font-size:13px;color:var(--primary);font-weight:600;text-decoration:none}
+
+  /* ===== Vault Lock card ===== */
+  .vault{
+    display:flex;align-items:center;gap:12px;
+    background:var(--input-bg);border:1px dashed var(--border);
+    border-radius:22px;padding:14px 16px;max-width:340px;
+  }
+  .vault-icon{font-size:22px;flex-shrink:0}
+  .vault-body{display:flex;flex-direction:column;min-width:0}
+  .vault-title{font-weight:600;font-size:14px}
+  .vault-sub{font-size:12px;color:#aaa}
+  .vault-unlock{
+    margin-left:auto;flex-shrink:0;background:var(--primary);color:#fff;
+    border:none;border-radius:20px;padding:8px 16px;font-weight:600;
+    transition:0.2s ease;
+  }
+  .vault-unlock:hover{filter:brightness(0.9)}
+

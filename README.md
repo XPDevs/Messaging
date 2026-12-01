@@ -1,6 +1,6 @@
 # ntfy Chat
 
-ntfy Chat is a complete messaging app built on ntfy topics. It runs as a single page app from index.html and uses one HTML file for the chat interface, one file for the call screen and a small service worker for offline use. There is no build step and no framework. The app includes direct chats, groups, communities, status updates, real time voice and video calls, rich media, privacy controls, storage tools, backup and restore, business tools and a full settings area.
+ntfy Chat is a complete messaging app built on ntfy topics. It runs as a static single page app: index.html holds the markup, assets/css holds the stylesheets by area, assets/js holds the behaviour split by responsibility, and a small service worker pre-caches all of it for offline use. There is no build step, no bundler and no framework. The app includes direct chats, groups, communities, status updates, real time voice and video calls, rich media, privacy controls, storage tools, backup and restore, business tools and a full settings area.
 
 The default transport is the public ntfy.sh server. The server can be changed in Settings, Advanced, URL. The app checks the ntfy health endpoint before saving a new address and then resubscribes every conversation on the new server.
 
@@ -96,9 +96,45 @@ To change the server, open Settings, Advanced, enter an address such as https://
 
 The Advanced section also has link preview control, transport state, encryption state, diagnostics export, keyboard shortcut notes, a new number action and a reset action.
 
-## Files
+## Project layout
 
-index.html contains the whole chat app, the settings page, the status page, communities, contacts, calls and the enhancement layer. call.html is the standalone call page from the original project. manifest.json describes the installable app. sw.js provides the offline shell. favicon.ico and the PNG icons provide app artwork. ringtone.mp3 is the ring sound. The QR helper library is included in its own folder.
+The project is plain static files, so any static web server can host it and any editor can change it. Reload the page to see an edit; nothing has to be built.
+
+```
+index.html               app shell and markup: sidebar, conversation, dialogs, settings
+call.html                standalone call page
+manifest.json            installable app metadata, start URL and icons
+sw.js                    offline shell that pre-caches every script and stylesheet
+favicon.ico              browser icon
+assets/
+  css/
+    base.css             design tokens, reset, typography
+    layout.css           app shell, sidebar, chat list, conversation column
+    messages.css         bubbles, quotes, reactions, media cards
+    composer.css         input bar, attachments, recording state
+    ui.css               buttons, switches, cards, modals, lightbox, toast
+    screens.css          join screen and both call screens
+    responsive.css       responsive rules, call telemetry, in-app dialogs
+    call.css             styles for call.html
+  js/
+    core.js              globals, stored state, helpers, chat records
+    transport.js         ntfy URLs, sending pace guard, control messages, publish path
+    persistence.js       IndexedDB history that outlives localStorage
+    crypto.js            ECDH key pairs and AES-GCM sealing
+    connection.js        SSE and WebSocket subscriptions, incoming dispatch
+    messages.js          text, parts, attachments, media, composer hint
+    audio.js             microphone capture, resampling, shared audio context
+    voice.js             ntfy based voice calls, ringtone, ringback, call telemetry
+    main.js              event wiring, theme, shortcuts, startup
+    app.js               app layer: settings, navigation, status, groups,
+                         communities, WebRTC calls, business tools
+    call.js              behaviour for call.html
+  img/                   app icons
+  audio/                 ringtone
+vendor/qr/               bundled QR encoder and scanner (third party)
+```
+
+The stylesheets and scripts are plain classic files, not modules, so they load in the order the page lists them and share the page's global scope exactly as the old single file did. That order matters: core.js defines the state and helpers every later file uses, and main.js runs the startup wiring, so new files belong between them rather than after main.js. Rather than the original one 480 kB page, index.html is now about 27 kB of markup.
 
 ## Privacy limits
 
@@ -106,4 +142,4 @@ The ntfy server sees topic names, message timing, message sizes and encrypted pa
 
 ## Licence and origin
 
-The project started from XPDevs Messaging and keeps the same single file approach. The app contains no AI features and sends no analytics.
+The project started from XPDevs Messaging and keeps the same no-build, static-files approach. The app contains no AI features and sends no analytics.
