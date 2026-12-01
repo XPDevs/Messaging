@@ -26,6 +26,16 @@ Oversized control messages, such as an edit of a very long message, are split an
 
 Drafts are saved as you type and restored when you reopen a chat. Scheduled messages send while the app is open. A message reminder creates a local notification at the chosen time. Link previews fetch a title and image for the first link in a message and can be disabled in Settings, Advanced.
 
+## Sending pace and the daily allowance
+
+ntfy.sh counts every published message against the visitor's IP address, not against a topic or a device: 250 messages in a rolling 24 hours, with a short burst allowance. A busy, shared or corporate address may already have spent part of it, and the app cannot see that. Because a burst of fifty messages looks the same to the server as an attack, the app now paces itself before ntfy has to refuse.
+
+The pace guard runs entirely in the browser and keeps its ledger in localStorage, so reloading the page does not hand back an allowance that has already been spent. Twenty sends are allowed back to back, then one more every four seconds, which keeps the app inside the server's own bucket of sixty requests refilled one at a time every five seconds. On ntfy.sh there is also a 250 message ceiling for the rolling day; on a self hosted server the daily ceiling is left off, because that server sets its own limits. The ceiling is only reached by bulk sending: a normal day of conversation stays far below it.
+
+Background traffic is counted against the day but does not use a send token: typing indicators, seen receipts, link previews, call signalling and the parts of a long message or a file. Without that split, one call or one minute of typing would block real messages. When the person is going too fast the app says so with the wait, and the composer keeps the text that was typed, so a slow down never costs a message. Below fifty messages left the composer shows the remaining count, and a failed send keeps its Retry button.
+
+Calls use the same topic for signalling, so a call costs messages: a one to one call is usually ten to thirty, a group call more. The allowance covers text and calls together, which is why the composer warns when it is getting thin.
+
 ## Privacy and security
 
 One to one chats derive an AES GCM key from an ECDH key pair on each device. The key exchange happens automatically when both devices are online. Text, photos, voice notes, locations and call signalling are sealed before they reach the server. A safety number can be compared in Settings, Privacy. Groups use the shared topic and rely on topic secrecy, while Vault Lock can protect an individual message or attachment with a passcode.
