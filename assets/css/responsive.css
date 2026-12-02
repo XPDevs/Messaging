@@ -1,5 +1,11 @@
-/* responsive - Responsive rules, call telemetry, chunking additions and in-app dialogs. */
-  /* ===== Responsive ===== */
+/* responsive
+   Screen-size and pointer adaptations, plus the small widget styles that the
+   split left here. The order matters: base rules first, then the width ladder
+   from tablet down to tiny phones, then wide screens, then short screens.
+   Widths used: 1680, 1280 (wide desktop), 900 (drawer), 820, 600, 560, 520, 400.
+   Heights used: 640, 560 (landscape phones and split screens). */
+
+  /* ===== Shell: sidebar becomes a drawer ===== */
   @media (max-width:900px){
     .xpdevs-sidebar{
       position:fixed;left:0;top:0;bottom:0;z-index:1200;width:290px;
@@ -18,6 +24,8 @@
     .mobile-only{display:flex !important}
     #sidebarToggle{display:none}
   }
+
+  /* ===== Phones: header, conversation and sheets ===== */
   @media (max-width:600px){
     .content-header{padding:0 12px;padding-top:calc(6px + env(safe-area-inset-top))}
     .content-box{padding:14px 12px 4px}
@@ -34,22 +42,7 @@
     .call-data-log{max-height:86px}
   }
 
-  .people-contact{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px}
-  .people-contact strong{display:block;font-size:14px}
-  .people-contact small{display:block;color:#888;font-size:12px}
-  .people-contact button{border:1px solid var(--border);background:var(--input-bg);color:var(--text);padding:7px 10px;border-radius:9px}
-  body:not(.show-ui-emoji) #msgReactRow{display:none}
-  .sidebar-footer{gap:8px}
-  .sidebar-footer .new-item-btn{font-size:12px;padding:9px 12px}
-  @media(max-width:900px){.sidebar-footer .new-item-btn{flex:1}}
-
-  /* ===== ADDED: responsive refinements + fixes ===== */
-  @media (hover:none), (pointer:coarse){
-    .message-actions{display:none !important}
-    .dots-btn{opacity:.75}
-    .list-item:hover{background:transparent}
-    .dots-btn:hover{background:transparent}
-  }
+  /* ===== Compact header ===== */
   @media (max-width:820px){
     #copyCodeBtn, #helpBtn{display:none}
     .content-header{gap:6px;padding-left:10px;padding-right:10px}
@@ -65,15 +58,54 @@
     .status #statusText{display:none}
   }
   @media (max-width:400px){
-    #qrBtn{display:none}
+    /* Keep the QR button: it is the way to share or scan a number. */
+    .enc-badge{display:none}
     .content-box{padding:12px 10px 4px}
     .input-container{padding:0 10px calc(12px + env(safe-area-inset-bottom))}
     .bubble{font-size:15px;padding:9px 14px}
+    .content-header{padding-left:8px;padding-right:8px;gap:4px}
+  }
+
+  /* ===== Narrow composer: one scrollable row instead of two ===== */
+  @media (max-width:560px){
+    .composer-tools{
+      flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+      scrollbar-width:none;-webkit-overflow-scrolling:touch;
+      margin-left:-4px;margin-right:-4px;padding:0 4px 2px;
+    }
+    .composer-tools::-webkit-scrollbar{display:none}
+    .composer-tools .tool-btn{flex:0 0 auto}
+    .sidebar-footer{flex-wrap:wrap;gap:8px}
+    .sidebar-footer .new-item-btn{flex:1 1 calc(50% - 4px);justify-content:center}
   }
   @media (max-width:900px){
     .sidebar-footer{flex-wrap:wrap;gap:8px}
     .sidebar-footer .new-item-btn{flex:1 1 calc(50% - 4px);justify-content:center}
   }
+
+  /* ===== Touch screens ===== */
+  @media (hover:none), (pointer:coarse){
+    .message-actions{display:none !important}
+    .dots-btn{opacity:.75}
+    .list-item:hover{background:transparent}
+    .dots-btn:hover{background:transparent}
+    .tool-btn{min-width:44px;min-height:44px}
+    .icon-btn{min-width:44px;min-height:44px}
+    .round-btn{min-width:44px;min-height:44px}
+  }
+
+  /* ===== Wide desktop: use the space, do not stretch the text ===== */
+  @media (min-width:1280px){
+    .content-box, .input-container{max-width:880px}
+    .message{max-width:78%}
+  }
+  @media (min-width:1680px){
+    .content-box, .input-container{max-width:960px}
+    .xpdevs-sidebar{width:320px}
+    .xpdevs-sidebar.collapsed{width:72px}
+  }
+
+  /* ===== Short screens: landscape phones, split windows, small laptops ===== */
   @media (max-height:640px){
     .call-avatar{width:72px;height:72px;font-size:24px}
     .call-screen.exp-call-ui .call-avatar{width:88px;height:88px;font-size:30px}
@@ -82,12 +114,47 @@
     .call-user-info{margin-top:4px}
     .call-actions-row{margin-bottom:16px}
   }
+  @media (max-height:560px){
+    .content-header{min-height:52px}
+    .content-box{padding-top:10px}
+    .composer-tools{margin-bottom:4px}
+    .content-warning{display:none}
+    .input-area textarea{max-height:76px}
+    .join-card{padding:18px 18px 14px}
+    .join-card .tagline{margin-bottom:10px}
+    .join-own img{width:96px;height:96px}
+    .join-note{display:none}
+  }
+
+  /* ===== QR surfaces ===== */
+  .qr-wrap img{max-width:100%;height:auto;aspect-ratio:1/1;object-fit:contain}
+  #scanVideo{aspect-ratio:4/3;min-height:150px}
+  .scan-note{font-size:13px;line-height:1.5;color:#8a8f94;margin-top:12px;text-align:center;min-height:20px}
+  .scan-photo-row{display:flex;justify-content:center;margin:-4px 0 10px}
+  @media (max-width:400px){
+    .qr-wrap img{width:min(200px,64vw)}
+  }
+  @media (max-height:520px){
+    #scanVideo{max-height:38vh;min-height:110px}
+    .qr-wrap img{width:150px}
+  }
+
+  /* ===== Widgets that the split left in this file ===== */
+  .people-contact{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px}
+  .people-contact strong{display:block;font-size:14px}
+  .people-contact small{display:block;color:#888;font-size:12px}
+  .people-contact button{border:1px solid var(--border);background:var(--input-bg);color:var(--text);padding:7px 10px;border-radius:9px}
+  body:not(.show-ui-emoji) #msgReactRow{display:none}
+  .sidebar-footer{gap:8px}
+  .sidebar-footer .new-item-btn{font-size:12px;padding:9px 12px}
+  @media(max-width:900px){.sidebar-footer .new-item-btn{flex:1}}
+
   .mic-note{font-size:12px;line-height:1.5;color:#70757a;margin:6px 0 0}
   .mic-note.ok{color:#28a645}
   .mic-note.err{color:#ff4d4d}
-
-  /* ===== Big-file chunking, silent calls and call telemetry (added) ===== */
   .field-note{font-size:11.5px;line-height:1.5;color:#8a8f94;margin:0}
+
+  /* Files, retries and the composer hint */
   .up-bar{height:4px;border-radius:4px;background:rgba(127,127,127,.22);overflow:hidden;margin-top:6px}
   .up-bar i{display:block;height:100%;background:var(--primary);transition:width .18s ease}
   .recv-card{display:flex;align-items:center;gap:12px;min-width:220px;max-width:100%}
@@ -97,6 +164,8 @@
   .msg-retry.primary{background:rgba(var(--primary-rgb),.16);color:var(--primary)}
   .send-hint{display:none;font-size:11px;line-height:1.45;color:#8a8f94;padding:0 16px 7px;text-align:right}
   .send-hint.show{display:block}
+
+  /* Call telemetry */
   .call-state-note{font-size:11px;color:#8a8f94;min-height:14px;letter-spacing:.02em}
   .call-screen.exp-call-ui .call-state-note{color:rgba(255,255,255,.55)}
   .call-data-toggle{
@@ -105,7 +174,7 @@
     border-radius:999px;padding:3px 9px;margin-left:2px;
   }
 
-  /* ===== In-app dialogs (replace alert / confirm / prompt) ===== */
+  /* In-app dialogs */
   #uiDialog, #passModal{ z-index:40000 }
   #uiDialog .modal-content{ max-width:420px }
   #uiDialogDesc{ white-space:pre-line; margin:0 0 16px; color:#70757a; font-size:14px; line-height:1.55 }

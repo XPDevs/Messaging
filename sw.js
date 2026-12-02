@@ -1,4 +1,4 @@
-const CACHE = 'ntfy-chat-v7';
+const CACHE = 'ntfy-chat-v8';
 const SHELL = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ const SHELL = [
   './assets/js/messages.js',
   './assets/js/audio.js',
   './assets/js/voice.js',
+  './assets/js/qr.js',
   './assets/js/main.js',
   './assets/js/app.js',
   './assets/js/call.js',

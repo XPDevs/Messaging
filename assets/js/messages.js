@@ -899,46 +899,7 @@
     return true;
   }
 
-  function openQr(code){
-    const c = code || (activeChat() || {}).code || ownCode();
-    $('qrCodeText').textContent = c;
-    $('qrImage').dataset.code = c;
-    $('qrImage').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=' + encodeURIComponent(buildJoinLink(c));
-    openModal('qrModal');
-  }
-
-  async function openScanner(){
-    openModal('scanModal');
-    const video = $('scanVideo'), note = $('scanNote');
-    note.textContent = 'Point at a QR code';
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ note.textContent = 'Camera not available'; return; }
-    try {
-      scanStream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } });
-      video.srcObject = scanStream;
-      video.play().catch(() => {});
-      if (!('BarcodeDetector' in window)){
-        note.textContent = 'Scanning is not supported in this browser. Type the number below.';
-        return;
-      }
-      const det = new BarcodeDetector({ formats:['qr_code'] });
-      scanTimer = setInterval(async () => {
-        try {
-          const codes = await det.detect(video);
-          if (codes && codes.length){
-            const raw = codes[0].rawValue || '';
-            const m = raw.match(/\d{11}/);
-            if (m){ closeScanner(); joinCode(m[0]); }
-          }
-        } catch(_){}
-      }, 600);
-    } catch(err){ note.textContent = 'Camera permission denied'; }
-  }
-  function closeScanner(){
-    clearInterval(scanTimer); scanTimer = null;
-    if (scanStream){ try { scanStream.getTracks().forEach(t => t.stop()); } catch(_){} scanStream = null; }
-    const v = $('scanVideo'); if (v) v.srcObject = null;
-    closeModal('scanModal');
-  }
+  /* QR codes and the scanner live in assets/js/qr.js. */
 
   function updateComposerHint(){
     const parts = [];
