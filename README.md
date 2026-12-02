@@ -108,7 +108,6 @@ The project is plain static files, so any static web server can host it and any 
 
 ```
 index.html               app shell and markup: sidebar, conversation, dialogs, settings
-call.html                standalone call page
 manifest.json            installable app metadata, start URL and icons
 sw.js                    offline shell that pre-caches every script and stylesheet
 favicon.ico              browser icon
@@ -122,7 +121,7 @@ assets/
     screens.css          join screen and both call screens
     responsive.css       size ladder from wide desktop to tiny phones, landscape
                          phones, touch targets, call telemetry, in-app dialogs
-    call.css             styles for call.html
+    call.css             call screen styles
   js/
     core.js              globals, stored state, helpers, chat records
     transport.js         ntfy URLs, sending pace guard, control messages, publish path
@@ -136,7 +135,7 @@ assets/
     main.js              event wiring, theme, shortcuts, startup
     app.js               app layer: settings, navigation, status, groups,
                          communities, WebRTC calls, business tools
-    call.js              behaviour for call.html
+    call.js              call screen behaviour
   img/                   app icons
   audio/                 ringtone
 vendor/qr/               bundled QR encoder and scanner (third party)
