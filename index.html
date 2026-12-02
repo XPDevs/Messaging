@@ -5,7 +5,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="application-name" content="ntfy Chat">
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#131314" media="(prefers-color-scheme: dark)" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -327,10 +327,14 @@
 <div class="modal" id="scanModal">
   <div class="modal-content">
     <h3>Scan a code</h3>
-    <video id="scanVideo" playsinline muted></video>
-    <p id="scanNote" style="margin-top:12px;text-align:center">Point at a QR code</p>
+    <video id="scanVideo" playsinline muted autoplay aria-label="Camera preview for scanning a QR code"></video>
+    <p id="scanNote" class="scan-note" aria-live="polite">Point at a QR code</p>
+    <div class="scan-photo-row">
+      <button class="link-btn" id="scanImageBtn" type="button">Use a photo instead</button>
+      <input type="file" id="scanImageInput" accept="image/*" hidden>
+    </div>
     <div class="settings-list">
-      <div class="field"><label>Or type the code</label><input id="scanManual" inputmode="numeric" maxlength="11" placeholder="12345678901"></div>
+      <div class="field"><label>Or type the number</label><input id="scanManual" inputmode="numeric" maxlength="11" placeholder="12345678901"></div>
     </div>
     <div class="modal-actions">
       <button class="cancel" id="scanCancel">Close</button>
@@ -453,6 +457,9 @@
 <script src="assets/js/messages.js"></script>
 <script src="assets/js/audio.js"></script>
 <script src="assets/js/voice.js"></script>
+<script src="vendor/qr/qrcode.js"></script>
+<script src="vendor/qr/jsQR.js"></script>
+<script src="assets/js/qr.js"></script>
 <script src="assets/js/main.js"></script>
 <script src="assets/js/app.js"></script>
 

@@ -3191,6 +3191,7 @@ function openContactsPage(tab) {
     top.appendChild(line);
     top.appendChild(actionsRow([
       pageBtn('Add contact', 'plus', () => editContact(null), 'sm primary'),
+      pageBtn('Scan QR code', 'search', () => openScanner(), 'sm'),
       pageBtn('Import', 'upload', () => { const i = $('xaContactImport'); if (i) i.click(); }, 'sm'),
       pageBtn('Export', 'download', exportContacts, 'sm'),
       pageBtn('Sync from chats', 'refresh', syncContactsFromChats, 'sm')
@@ -3264,7 +3265,7 @@ function openContact(c) {
   sheet.body.appendChild(head);
   const qr = mk('img', 'xa-qr');
   qr.alt = 'Contact QR code';
-  qr.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=' + encodeURIComponent(buildJoinLink(c.number));
+  qrShow(qr, c.number);
   sheet.body.appendChild(qr);
   sheet.body.appendChild(row('Label', c.label || 'None', pageBtn('Edit', 'edit', () => { closeSheet(); editContact(c); }, 'sm')));
   sheet.body.appendChild(actionsRow([

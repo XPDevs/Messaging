@@ -64,6 +64,12 @@ Chats can be pinned, archived, restored, sorted, filtered by folder, marked as f
 
 Contacts are stored on this device. A contact can have a name, number, label, favourite flag and block state. The contact page shows a profile, QR code, message button, call buttons, sharing and removal. Contacts can be exported and imported as JSON. The sync from chats action adds unknown chat participants to the contact list. Blocked contacts are listed in Contacts and in Privacy.
 
+## QR codes and scanning
+
+Every number can be shared as a QR code: your own from the join screen, Settings, Profile or the header, a contact's from their page, and a group invite. The code is drawn on this device with the bundled encoder in vendor/qr, so it renders offline and no QR image service is ever asked for the number. The code carries the join link and the display name, so scanning it adds the person under their name instead of "Chat 12345678901".
+
+Scanning works from the live camera or from a photo. Where the browser has a native barcode detector (Chrome, Edge, Android) that is used first; everywhere else, including Safari on iPhone and Firefox, the bundled jsQR decoder reads the camera frames. Use a photo instead decodes a screenshot when there is no usable camera. Typing the eleven digits by hand still works in the add chat dialog, the scanner and the join screen, so the QR code is always optional.
+
 ## Notifications
 
 Notifications support per chat settings, per chat tones, timed mute, quiet hours, Do Not Disturb, mention only mode, preview privacy and notification history. Browser notifications work while the app is running. Notification grouping uses one tag per chat. Sound patterns are generated with the Web Audio API and do not need extra files.
@@ -114,7 +120,8 @@ assets/
     composer.css         input bar, attachments, recording state
     ui.css               buttons, switches, cards, modals, lightbox, toast
     screens.css          join screen and both call screens
-    responsive.css       responsive rules, call telemetry, in-app dialogs
+    responsive.css       size ladder from wide desktop to tiny phones, landscape
+                         phones, touch targets, call telemetry, in-app dialogs
     call.css             styles for call.html
   js/
     core.js              globals, stored state, helpers, chat records
@@ -125,6 +132,7 @@ assets/
     messages.js          text, parts, attachments, media, composer hint
     audio.js             microphone capture, resampling, shared audio context
     voice.js             ntfy based voice calls, ringtone, ringback, call telemetry
+    qr.js                local QR drawing, camera and photo scanning
     main.js              event wiring, theme, shortcuts, startup
     app.js               app layer: settings, navigation, status, groups,
                          communities, WebRTC calls, business tools

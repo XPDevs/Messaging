@@ -79,6 +79,13 @@
   $('scanCancel').addEventListener('click', closeScanner);
   $('scanModal').addEventListener('click', e => { if (e.target === $('scanModal')) closeScanner(); });
   $('scanGo').addEventListener('click', () => { const v = $('scanManual').value; if (joinCode(v)){ $('scanManual').value = ''; closeScanner(); } });
+  $('scanManual').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); $('scanGo').click(); } });
+  $('scanImageBtn').addEventListener('click', () => $('scanImageInput').click());
+  $('scanImageInput').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) scanQrImage(f);
+  });
 
   // Settings Toggles
   $('nameInput').addEventListener('change', e => saveDisplayName(e.target.value));
@@ -374,9 +381,10 @@
   $('nameInput').value = state.name;
   $('joinName').value = state.name === 'Me' ? '' : state.name;
   $('joinOwnCode').textContent = ownCode();
-  $('joinOwnQr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=' + encodeURIComponent(buildJoinLink(ownCode()));
+  qrShow($('joinOwnQr'), ownCode());
   ['joinOwnQr','qrImage'].forEach(id => {
-    $(id).addEventListener('error', () => { $(id).style.opacity = '.25'; $(id).alt = 'QR unavailable'; });
+    const img = $(id);
+    if (img) img.addEventListener('error', () => { img.style.opacity = '.25'; img.alt = 'QR code could not be drawn'; });
   });
 
   // Strip the reset cache-buster (?_reset=…) so it doesn't stay in the URL.
