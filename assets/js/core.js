@@ -59,7 +59,9 @@
         pinned: !!c.pinned,
         since: Number(c.since) || 0,
         peerPub: c.peerPub || null,
-        e2e: c.e2e || null
+        e2e: c.e2e || null,
+        groupKey: typeof c.groupKey === 'string' ? c.groupKey : null,
+        sealed: !!c.sealed
       }));
     } catch(_) { return []; }
   }

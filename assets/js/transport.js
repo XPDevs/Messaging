@@ -215,13 +215,9 @@
     if (!opts.pace) opts = Object.assign({}, opts, { pace: isWire ? 'wire' : 'action' });
     const topic = codeOrTopic || (activeChat() ? activeChat().code : null);
     if (!topic) return { id:null, error:'No active chat' };
-    /* Typing, presence and link previews are chatter, not messages. The relay
-       is a test of message delivery, so they are left off rather than filling
-       the vault with files nobody needs. */
-    if (typeof relayEnabled === 'function' && relayEnabled() &&
-        ['t', 'presence', 'lp'].indexOf(String((obj && obj.t) || '')) > -1){
-      return { id:null, error:null };
-    }
+    /* Edits and polls carry words, so an encrypted group seals them like a
+       message. Typing, receipts, reactions and deletes stay tiny and unsealed. */
+    if (typeof sealGroupControl === 'function') obj = await sealGroupControl(topic, obj);
     const json = JSON.stringify(obj);
     const body = state.name + ': ' + (opts.raw ? CTL_RAW + json : CTL_MAGIC + b64EncodeUtf8(json));
     if (textBytes(body) <= TEXT_BODY_LIMIT) return postControlBody(topic, body, opts);

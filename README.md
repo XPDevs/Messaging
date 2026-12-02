@@ -38,7 +38,15 @@ Calls use the same topic for signalling, so a call costs messages: a one to one 
 
 ## Privacy and security
 
-One to one chats derive an AES GCM key from an ECDH key pair on each device. The key exchange happens automatically when both devices are online. Text, photos, voice notes, locations and call signalling are sealed before they reach the server. A safety number can be compared in Settings, Privacy. Groups use the shared topic and rely on topic secrecy, while Vault Lock can protect an individual message or attachment with a passcode.
+One to one chats derive an AES GCM key from an ECDH key pair on each device. The key exchange happens automatically when both devices are online. Text, photos, voice notes, locations and call signalling are sealed before they reach the server. A safety number can be compared in Settings, Privacy. Vault Lock can protect an individual message or attachment with a passcode.
+
+### Group encryption
+
+A group has no second device to run ECDH with, so it gets one random 256 bit AES GCM key instead, created on the device that turns encryption on. Groups made in the app start encrypted.
+
+The key travels in the group invite link as `&key=` and in the group QR code, which is the only place it is written down. It is never posted to the topic. New messages, photos, voice notes, locations, polls and edits are sealed with it, so the ntfy server, and anybody holding only the eleven digit number, see ciphertext.
+
+The group info page has an Encryption card: it shows the status, a fingerprint to compare with another member, the key on its own, the encrypted invite link, and buttons to turn encryption on, paste a key somebody sent another way, or replace the key. A group joined by typing only the number has no key and stays open, and the app says so instead of pretending. Typing indicators, seen receipts, reactions and deletes are not sealed, because they carry no message text.
 
 Privacy controls include disappearing messages, view once media, chat lock, hidden chats, block and report, last seen, online status, read receipts, typing indicator, profile photo visibility, about visibility and status visibility. Security alerts record account and privacy changes. Active sessions can be reviewed and other session records can be logged out. The session list is stored on this device, because ntfy has no account server.
 

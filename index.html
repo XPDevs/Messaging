@@ -278,7 +278,7 @@
 <div class="modal" id="groupModal">
   <div class="modal-content">
     <h3>Create a group</h3>
-    <p>A group is a shared ntfy topic. Give its eleven digit number or invite link to every member. Anyone with the number can read and post to the group. Selected contacts are only recorded on this device, they are not automatically notified.</p>
+    <p>A group is a shared ntfy topic with its own random encryption key. New messages are sealed, and the invite link carries the key, so send that link rather than just the number. Someone who types only the number joins without the key and sees ciphertext until you share it. Selected contacts are only recorded on this device, they are not automatically notified.</p>
     <div class="settings-list">
       <div class="field"><label>Group name</label><input id="groupName" maxlength="50" placeholder="Group name"></div>
       <div class="field"><label>Group number</label><input id="groupNumber" readonly></div>
