@@ -110,13 +110,18 @@ To change the server, open Settings, Advanced, enter an address such as https://
 
 The Advanced section also has link preview control, transport state, encryption state, diagnostics export, keyboard shortcut notes, a new number action and a reset action.
 
+### Experimental relay
+
+Settings, Advanced also has an Experimental relay card, off by default, with the base URL of a small file vault service and a Test and save button. With the switch on, each outgoing message and control body is uploaded to the vault as one JSON file and the app lists the vault every few seconds for new files, feeding them into the same inbound handler ntfy events use. Text, replies, edits, receipts and the key exchange therefore work over the relay. Typing indicators, presence and link previews stay off the relay because they are chatter rather than messages.
+
+The default base is https://woodoo-cloud-node-vault.base44.app, which answers /health, /upload, /files, /files/{id} and DELETE /files/{id} with CORS open. The matching preview host preview--woodoo-cloud-node-vault.base44.app is behind base44 preview sign in and cannot be called from another origin. The relay is a test: delivery waits for the next poll, files stay on the service until deleted, and the service can read anything the chat has not encrypted.
+
 ## Project layout
 
 The project is plain static files, so any static web server can host it and any editor can change it. Reload the page to see an edit; nothing has to be built.
 
 ```
 index.html               app shell and markup: sidebar, conversation, dialogs, settings
-call.html                standalone call page
 manifest.json            installable app metadata, start URL and icons
 sw.js                    offline shell that pre-caches every script and stylesheet
 favicon.ico              browser icon
@@ -130,7 +135,7 @@ assets/
     screens.css          join screen and both call screens
     responsive.css       size ladder from wide desktop to tiny phones, landscape
                          phones, touch targets, call telemetry, in-app dialogs
-    call.css             styles for call.html
+    call.css             call screen styles
   js/
     core.js              globals, stored state, helpers, chat records
     transport.js         ntfy URLs, sending pace guard, control messages, publish path
@@ -144,7 +149,7 @@ assets/
     main.js              event wiring, theme, shortcuts, startup
     app.js               app layer: settings, navigation, status, groups,
                          communities, WebRTC calls, business tools
-    call.js              behaviour for call.html
+    call.js              call screen behaviour
   img/                   app icons
   audio/                 ringtone
 vendor/qr/               bundled QR encoder and scanner (third party)

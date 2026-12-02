@@ -149,6 +149,12 @@
   async function postControlBody(topic, body, opts){
     opts = opts || {};
     if (LOCAL_ONLY) return { id:null, error:'Local file mode. Use a local server or https.' };
+    /* Experimental relay: with it on, messages and control traffic go to the
+       file vault instead of ntfy. The pace guard is skipped on purpose, since
+       the allowance it protects belongs to ntfy.sh and not to this service. */
+    if (typeof relayEnabled === 'function' && relayEnabled()){
+      return relayUpload(topic, body, opts);
+    }
     const gate = paceSpend(opts.pace || 'action');
     if (!gate.ok) return { id:null, error: paceSpendError(gate), slowDown:true, waitMs:gate.waitMs };
     const qs = opts.noQuery ? '' : ('?title=' + encodeURIComponent(ownCode()) + (opts.ephemeral ? '&cache=no' : ''));

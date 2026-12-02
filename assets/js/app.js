@@ -1195,6 +1195,46 @@ function settingsAdvanced(box) {
   flags.appendChild(row('Export diagnostics', 'A JSON file with settings and connection state, no message text.', pageBtn('Export', 'download', exportDiagnostics, 'sm')));
   box.appendChild(flags);
 
+  /* Experimental transport. One test service, so it lives at the bottom of
+     Advanced rather than next to the real ntfy server setting. */
+  const relayCard = card('Experimental relay', 'Sends messages through a file vault service instead of ntfy. A test for now: the app uploads each message and checks the vault every few seconds, so delivery is slower and the service can read anything the chat has not encrypted.');
+  relayCard.appendChild(toggleRow('Route messages through the relay', 'When on, outgoing messages, edits, receipts and the key exchange go to the vault instead of ntfy.', relayEnabled(), v => {
+    relaySetEnabled(v);
+    toast(v ? 'Relay on, messages now use ' + relayBase() : 'Relay off, messages use ntfy again');
+    openSettings('advanced');
+  }));
+  const relayLine = mk('div', 'xa-search-line');
+  relayLine.appendChild(mk('span', 'xa-badge', 'URL'));
+  const relayInput = document.createElement('input');
+  relayInput.value = relayBase();
+  relayInput.placeholder = RELAY_DEFAULT_BASE;
+  relayInput.spellcheck = false;
+  relayLine.appendChild(relayInput);
+  relayCard.appendChild(relayLine);
+  relayCard.appendChild(mk('p', 'xa-hint', 'Base URL of the vault, with /upload, /files, GET and DELETE /files/{id} and /health behind it. It is saved on this device only.'));
+  relayInput.addEventListener('change', () => {
+    relaySetBase(relayInput.value);
+    relayInput.value = relayBase();
+    if (relayEnabled()) relayStart();
+  });
+  const relayStatus = mk('p', 'xa-hint', relayStatusText());
+  const relaySave = pageBtn('Test and save', 'check', async () => {
+    relayStatus.textContent = 'Testing the relay';
+    const r = await relayTest(relayInput.value);
+    relaySetBase(relayInput.value);
+    relayInput.value = relayBase();
+    relayStatus.textContent = r.note + (relayEnabled() ? '' : '. Turn the switch on to use it.');
+    if (r.ok){ toast('Relay reachable, ' + relayBase()); relayStart(); }
+  }, 'sm primary');
+  const relayReset = pageBtn('Reset URL', null, () => {
+    relaySetBase(RELAY_DEFAULT_BASE);
+    relayInput.value = relayBase();
+    relayStatus.textContent = 'URL reset to ' + relayBase();
+    if (relayEnabled()) relayStart();
+  }, 'sm');
+  relayCard.append(actionsRow([relaySave, relayReset]), relayStatus);
+  box.appendChild(relayCard);
+
   const shortcuts = card('Keyboard shortcuts', 'Desktop keys.');
   [['Ctrl or Cmd and K','Search all messages'],['Ctrl or Cmd and comma','Open settings'],['Ctrl or Cmd and N','New chat'],['Ctrl or Cmd and F','Search in the open chat'],['Alt and Up or Down','Previous or next chat'],['Escape','Close the open panel']].forEach(x => {
     const r = mk('div', 'xa-row');
