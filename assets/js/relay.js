@@ -26,6 +26,7 @@
   const RELAY_DEFAULT_BASE = 'https://woodoo-cloud-node-vault.base44.app';
   const RELAY_POLL_MS   = 5000;
   const RELAY_RETRY_MS  = 30000;
+  const RELAY_LIMITED_MS = 20000;
   const RELAY_SEEN_MAX  = 800;
   const RELAY_CATCHUP   = 24 * 60 * 60 * 1000;
 
@@ -128,14 +129,28 @@
     const txt = await res.text().catch(() => '');
     if (!res.ok){
       const reason = res.status === 401 ? 'The relay refused this device (401)' : 'Relay HTTP ' + res.status;
-      throw new Error(reason + (txt ? ': ' + txt.slice(0, 60) : ''));
+      const err = new Error(reason + (txt ? ': ' + txt.slice(0, 60) : ''));
+      /* The published vault allows 70 list calls a minute; it says so in a 500. */
+      if (/rate limit/i.test(txt)) err.rateLimit = true;
+      throw err;
     }
     let j = null;
     try { j = JSON.parse(txt); } catch(_){ return []; }
     return relayItemsOf(j).map(item => {
-      if (typeof item === 'string') return { id:item };
-      return { id: relayIdOf(item), content: (item && (item.content || item.body || item.text)) || null };
+      if (typeof item === 'string') return { id:item, name:'' };
+      return {
+        id: relayIdOf(item),
+        name: (item && (item.name || item.filename)) || '',
+        content: (item && (item.content || item.body || item.text)) || null
+      };
     }).filter(x => x.id);
+  }
+
+  async   /* Our files are named msg-<chat code>-<time>-<random>.json, so a shared
+     vault can be filtered by name without downloading anything. */
+  function relayCodeFromName(name){
+    const m = /^msg-(\d{11})[-.]/.exec(String(name || ''));
+    return m ? m[1] : null;
   }
 
   async function relayReadFile(item){
@@ -204,12 +219,21 @@
     relayBusy = true;
     try {
       const items = await relayList();
+      const known = new Set(state.chats.map(c => c.code));
       for (const item of items){
         const key = String(item.id);
         if (relaySeen.has(key)) continue;
+        /* The vault is shared with anyone who has its address. A file is only
+           downloaded when its name names a chat on this device; everything
+           else is left alone rather than pulled in and thrown away. */
+        const named = relayCodeFromName(item.name);
+        if (!named || !known.has(named)) continue;
         relaySeen.add(key);
         let raw = null;
         try { raw = await relayReadFile(item); } catch(_){ raw = null; }
+        /* A throttled or failed read is retried on the next poll instead of
+           being written off as an empty file. */
+        if (raw === null){ relaySeen.delete(key); continue; }
         const env = relayEnvelopeOf(raw);
         if (env) relayDispatch(env, item.id);
       }
@@ -218,11 +242,14 @@
       relayNextAt = 0;
     } catch(err){
       const note = (err && err.message) || 'network error';
+      const limited = !!(err && err.rateLimit);
       relayLast = { at:Date.now(), ok:false, note };
-      relayNextAt = Date.now() + RELAY_RETRY_MS;
+      relayNextAt = Date.now() + (limited ? RELAY_LIMITED_MS : RELAY_RETRY_MS);
       if (!relayWarned){
         relayWarned = true;
-        toast('Experimental relay, ' + note, 6000);
+        toast(limited
+          ? 'Experimental relay is busy, trying again in a few seconds'
+          : 'Experimental relay, ' + note, 6000);
       }
     } finally {
       relayBusy = false;
