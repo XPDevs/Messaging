@@ -1216,12 +1216,12 @@ function settingsAbout(box) {
   const logo = mk('div', 'xa-avatar lg brand', 'NC');
   top.append(logo, mk('b', null, 'ntfy Chat'), mk('span', 'xa-badge', 'Version 2.0'));
   c.appendChild(top);
-  c.appendChild(mk('p', 'xa-hint', 'Messages are delivered through an ntfy server. One to one chats derive an end to end key automatically. Groups and status updates use the shared topic, so only share a topic with people you trust.'));
+  c.appendChild(mk('p', 'xa-hint', 'Messages are delivered through an ntfy server. One to one chats derive an end to end key automatically. Groups made here get a random group key, and the invite link carries it; a group joined by number only stays open until you add its key. Visit the group info page for its key and fingerprint.'));
   box.appendChild(c);
 
   const help = card('Help centre', 'Answers to common questions.');
   [['How do I start a chat?', 'Share your eleven digit number or QR code, or enter the number of another person in New chat.'],
-   ['Are messages private?', 'One to one chats are sealed with a key derived on both devices. The ntfy server still sees encrypted frames and timing. Group topics are shared secrets.'],
+       ['Are messages private?', 'One to one chats are sealed with a key derived on both devices. Groups are sealed with a shared group key that travels in the invite link. The ntfy server still sees encrypted frames and timing, and a group whose key you do not have shows ciphertext.'],
    ['What happens when I change the server?', 'The app unsubscribes from the old server and subscribes on the new one. History stays on this device.'],
    ['Do disappearing messages delete on the server?', 'No. They disappear from this app after the timer. Copies already delivered to the server or other devices are outside this app control.'],
    ['How do backups work?', 'Backups are JSON files. You can encrypt one with a passcode and import it on another device.']].forEach(x => {
@@ -1974,10 +1974,11 @@ function groupInfoCard(chat) {
     chat.announce = v;
     saveChats(); toast(v ? 'Announcement mode on' : 'Announcement mode off');
   })));
-  c.appendChild(row('Group invite link', groupInviteLink(chat), actionsRow([
+  c.appendChild(row('Group invite link', chat.groupKey ? 'Carries the group key, so only the people you send it to can read the group.' : 'Anyone who opens this can read and post to the group.', actionsRow([
     pageBtn('Copy', 'copy', () => copyText(groupInviteLink(chat), 'Invite link copied'), 'sm'),
     pageBtn('QR code', 'search', () => openQr(chat.code), 'sm')
   ])));
+  c.appendChild(groupEncryptionCard(chat));
 
   const search = document.createElement('input');
   search.className = 'xa-input';
@@ -2052,8 +2053,57 @@ function groupInfoCard(chat) {
   ]));
   return c;
 }
-function groupInviteLink(chat) {
-  return buildJoinLink(chat.code) + '&group=1&name=' + encodeURIComponent(chat.title || 'Group');
+/* groupInviteLink lives in messages.js, where group creation and joining are. */
+function groupEncryptionCard(chat) {
+  const key = chat.groupKey && typeof normalizeGroupKey === 'function' ? normalizeGroupKey(chat.groupKey) : '';
+  const c = card('Encryption', key
+    ? 'New messages are sealed with the group key before they reach ntfy.'
+    : 'The group topic is readable by anyone who knows its number until you turn this on.');
+  if (key) {
+    c.appendChild(row('Status', 'Text, photos, voice notes, locations, polls and edits are sealed. The ntfy server sees ciphertext and timing only.', mk('span', 'xa-badge ok', 'E2E')));
+    const fp = mk('b', null, 'Checking key…');
+    c.appendChild(row('Key fingerprint', 'Compare this with another member to be sure you both hold the same key.', fp));
+    if (typeof groupFingerprint === 'function') groupFingerprint(chat).then(v => { fp.textContent = v || 'Key could not be read'; });
+    c.appendChild(actionsRow([
+      pageBtn('Copy key', 'copy', () => copyText(key, 'Group key copied'), 'sm'),
+      pageBtn('Copy invite link', 'copy', () => copyText(groupInviteLink(chat), 'Encrypted invite link copied'), 'sm'),
+      pageBtn('Replace key', 'trash', async () => {
+        const ok = await uiConfirm('A new key is generated. Messages sent from now on need the new invite link; anything already delivered stays readable here.', { title: 'Replace the group key?', ok: 'Replace', danger: true });
+        if (!ok) return;
+        chat.groupKey = newGroupKey();
+        delete chat.sealed;
+        clearGroupKeyCache(chat.code);
+        saveChats(); renderChatList(); openChatInfo(chat);
+        toast('New group key. Share the new invite link.');
+      }, 'sm danger')
+    ]));
+  } else {
+    c.appendChild(row('Status', 'Off. Anyone with the group number can read and post, and every invitation link is interchangeable.', mk('span', 'xa-badge', 'GROUP')));
+    if (chat.sealed) c.appendChild(mk('p', 'xa-hint', 'Messages on this topic arrived sealed with a key this device does not have. Ask a member for the invite link, or paste the key below.'));
+    c.appendChild(actionsRow([
+      pageBtn('Turn on encryption', 'shield', async () => {
+        const ok = await uiConfirm('A random key is created on this device and put in the invite link. Everyone needs that new link, and anyone holding only the number will see ciphertext. Messages already sent stay as they are.', { title: 'Turn on group encryption?', ok: 'Turn on' });
+        if (!ok) return;
+        chat.groupKey = newGroupKey();
+        delete chat.sealed;
+        clearGroupKeyCache(chat.code);
+        saveChats(); renderChatList(); openChatInfo(chat);
+        toast('Group encrypted. Share the new invite link.');
+      }, 'sm primary'),
+      pageBtn('Paste a key', 'copy', async () => {
+        const v = await uiPrompt('Paste the group key a member sent you. It is 44 characters, and it is also the part of an encrypted invite link after key=.', '', { title: 'Group key', ok: 'Save' });
+        if (v == null) return;
+        const k = normalizeGroupKey(v);
+        if (!k) { toast('That is not a valid group key'); return; }
+        chat.groupKey = k;
+        delete chat.sealed;
+        clearGroupKeyCache(chat.code);
+        saveChats(); renderChatList(); openChatInfo(chat);
+        toast('Group key saved');
+      }, 'sm')
+    ]));
+  }
+  return c;
 }
 function openInviteGroup(chat) {
   const sheet = modalSheet('Invite to ' + (chat.title || 'group'));
@@ -2084,7 +2134,7 @@ function openInviteGroup(chat) {
   }
   paint('');
   input.addEventListener('input', () => paint(input.value));
-  sheet.body.append(line, list, actionsRow([pageBtn('Copy invite link', 'copy', () => copyText(buildJoinLink(chat.code), 'Invite link copied'), 'sm')]));
+  sheet.body.append(line, list, actionsRow([pageBtn('Copy invite link', 'copy', () => copyText(groupInviteLink(chat), 'Invite link copied'), 'sm')]));
 }
 
 /* ---------- sheet helpers ---------- */

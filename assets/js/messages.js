@@ -860,6 +860,14 @@
     if (base && /^https?:/i.test(base)) return base + '?code=' + code;
     return '?code=' + code;
   }
+  /* The join link for a group. When the group is encrypted the link carries
+     its key, so the link is the secret: send the link, not only the number. */
+  function groupInviteLink(chat){
+    let url = buildJoinLink(chat.code) + '&group=1&name=' + encodeURIComponent((chat && chat.title) || 'Group');
+    const key = chat && chat.groupKey && typeof normalizeGroupKey === 'function' ? normalizeGroupKey(chat.groupKey) : '';
+    if (key) url += '&key=' + encodeURIComponent(key);
+    return url;
+  }
   function saveDisplayName(raw){
     const name = String(raw == null ? state.name : raw).trim().replace(/:/g, '').slice(0, 40) || 'Me';
     state.name = name;
@@ -896,6 +904,35 @@
     openChat(code);
     try { history.replaceState(null, '', location.href.split('?')[0].split('#')[0]); } catch(_){}
     if (!silent) toast(code === ownCode() ? 'Opened your channel' : 'Connected to ' + code);
+    return true;
+  }
+
+  /* A group invite link carries the group title and, when the group is
+     encrypted, its key. Joining from the link therefore opens the group
+     without anybody having to type a second secret. */
+  function joinGroup(raw, name, key){
+    const code = String(raw || '').replace(/\D/g, '').slice(0, 11);
+    if (code.length !== 11){ toast('That group link has no eleven digit number'); return false; }
+    if ($('joinName') && $('joinName').value.trim()) saveDisplayName($('joinName').value);
+    let c = state.chats.find(x => x.code === code);
+    if (!c){
+      c = { code, title: name || ('Group ' + code), messages:[], unread:0, own:false, group:true, members:[] };
+      state.chats.push(c);
+    }
+    c.group = true;
+    if (name) c.title = String(name).slice(0, 40);
+    const clean = typeof normalizeGroupKey === 'function' ? normalizeGroupKey(key) : '';
+    if (clean && c.groupKey !== clean){
+      c.groupKey = clean;
+      if (typeof clearGroupKeyCache === 'function') clearGroupKeyCache(code);
+    }
+    saveChats();
+    localStorage.setItem('ntfy_joined', '1');
+    hideJoin();
+    subscribe(code);
+    openChat(code);
+    try { history.replaceState(null, '', location.href.split('?')[0].split('#')[0]); } catch(_){}
+    toast(c.groupKey ? 'Joined the encrypted group' : 'Joined the group. Ask for the invite link to get its key.', 5000);
     return true;
   }
 
@@ -970,9 +1007,11 @@
     if (!members.length){ toast('Choose at least one contact'); return; }
     if (state.chats.some(c => c.code === code)){ toast('That group number is already in use'); return; }
     const chat = { code, title:name, messages:[], unread:0, own:false, group:true, members };
+    /* Encryption is on from the start; its key goes out with the invite. */
+    if (e2eSupported()) chat.groupKey = newGroupKey();
     state.chats.push(chat);
     saveChats(); subscribe(code); openChat(code);
-    copyText(buildJoinLink(code), 'Group created');
+    copyText(groupInviteLink(chat), chat.groupKey ? 'Encrypted group created, invite link copied' : 'Group created');
     $('groupName').value = '';
     closeModal('groupModal');
   }
