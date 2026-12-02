@@ -481,8 +481,10 @@
     const text = input.value.trim();
     if (!text) return;
     /* Checked before the composer is cleared, so a slow down notice never costs
-       the person what they typed. */
-    const gate = paceCheck();
+       the person what they typed. The experimental relay is not ntfy, so its
+       quota does not apply while that transport is on. */
+    const relayOn = typeof relayEnabled === 'function' && relayEnabled();
+    const gate = relayOn ? { ok:true } : paceCheck();
     if (!gate.ok){ paceBlockedToast(gate); return; }
     const chat = activeChat(); if (!chat) return;
     const name = state.name;

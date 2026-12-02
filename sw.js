@@ -1,8 +1,7 @@
-const CACHE = 'ntfy-chat-v8';
+const CACHE = 'ntfy-chat-v9';
 const SHELL = [
   './',
   './index.html',
-  './call.html',
   './manifest.json',
   './favicon.ico',
   './assets/css/base.css',
@@ -15,6 +14,7 @@ const SHELL = [
   './assets/css/call.css',
   './assets/js/core.js',
   './assets/js/transport.js',
+  './assets/js/relay.js',
   './assets/js/persistence.js',
   './assets/js/crypto.js',
   './assets/js/connection.js',

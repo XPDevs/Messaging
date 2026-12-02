@@ -149,6 +149,12 @@
   async function postControlBody(topic, body, opts){
     opts = opts || {};
     if (LOCAL_ONLY) return { id:null, error:'Local file mode. Use a local server or https.' };
+    /* Experimental relay: with it on, messages and control traffic go to the
+       file vault instead of ntfy. The pace guard is skipped on purpose, since
+       the allowance it protects belongs to ntfy.sh and not to this service. */
+    if (typeof relayEnabled === 'function' && relayEnabled()){
+      return relayUpload(topic, body, opts);
+    }
     const gate = paceSpend(opts.pace || 'action');
     if (!gate.ok) return { id:null, error: paceSpendError(gate), slowDown:true, waitMs:gate.waitMs };
     const qs = opts.noQuery ? '' : ('?title=' + encodeURIComponent(ownCode()) + (opts.ephemeral ? '&cache=no' : ''));
@@ -209,6 +215,13 @@
     if (!opts.pace) opts = Object.assign({}, opts, { pace: isWire ? 'wire' : 'action' });
     const topic = codeOrTopic || (activeChat() ? activeChat().code : null);
     if (!topic) return { id:null, error:'No active chat' };
+    /* Typing, presence and link previews are chatter, not messages. The relay
+       is a test of message delivery, so they are left off rather than filling
+       the vault with files nobody needs. */
+    if (typeof relayEnabled === 'function' && relayEnabled() &&
+        ['t', 'presence', 'lp'].indexOf(String((obj && obj.t) || '')) > -1){
+      return { id:null, error:null };
+    }
     const json = JSON.stringify(obj);
     const body = state.name + ': ' + (opts.raw ? CTL_RAW + json : CTL_MAGIC + b64EncodeUtf8(json));
     if (textBytes(body) <= TEXT_BODY_LIMIT) return postControlBody(topic, body, opts);
