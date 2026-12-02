@@ -399,6 +399,9 @@
 
   const urlParams = new URLSearchParams(location.search);
   let urlCode = (urlParams.get('code') || '').replace(/\D/g, '');
+  const urlKey = urlParams.get('key') || '';
+  const urlName = (urlParams.get('name') || '').trim().slice(0, 40);
+  const urlGroup = urlParams.get('group') === '1' || !!urlKey;
   if (!urlCode && location.hash){ const m = location.hash.match(/\d{11}/); if (m) urlCode = m[0]; }
 
   seedSeen();
@@ -409,7 +412,8 @@
   const hasRealChats = state.chats.some(c => !c.own) || state.chats.some(c => c.messages.length);
 
   if (urlCode){
-    joinCode(urlCode, null, true);
+    if (urlGroup) joinGroup(urlCode, urlName || null, urlKey);
+    else joinCode(urlCode, urlName || null, true);
   } else if (joinedFlag || hasRealChats){
     hideJoin();
     if (!state.activeCode) state.activeCode = (state.chats.find(c => c.own) || state.chats[0]).code;

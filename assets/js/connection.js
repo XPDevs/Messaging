@@ -251,6 +251,13 @@
         else if (!arr.includes(from)) arr.push(from);
         changed = true; break;
       }
+      /* A sealed group edit or poll: open it with the group key, then treat
+         the payload exactly as if it had arrived in the clear. */
+      case 'ge': {
+        if (!chat.group) break;
+        openGroupControl(chat, c.d).then(payload => { if (payload) handleControl(chat, from, payload, base); });
+        break;
+      }
       case 'e': { const m = find(c.id); if (m){ m.text = c.m; m.edited = true; changed = true; } break; }
       case 'd': { const n = chat.messages.length; chat.messages = chat.messages.filter(m => m.eventId !== c.id); changed = chat.messages.length !== n; break; }
       case 't': { setTyping(chat.code, from); return; }

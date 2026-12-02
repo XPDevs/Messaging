@@ -15,6 +15,15 @@
      scan adds the person by name instead of "Chat 12345678901". */
   function qrPayload(code){
     const base = buildJoinLink(code);
+    const chat = state.chats.find(c => c.code === code);
+    /* A group code carries its title and, when encrypted, its key, because a
+       scan has no other channel to receive a secret through. */
+    if (chat && chat.group){
+      let url = base + '&group=1&name=' + encodeURIComponent(String(chat.title || 'Group').slice(0, 40));
+      const key = chat.groupKey && typeof normalizeGroupKey === 'function' ? normalizeGroupKey(chat.groupKey) : '';
+      if (key) url += '&key=' + encodeURIComponent(key);
+      return url;
+    }
     const name = String(state.name || '').trim().slice(0, 40);
     if (!name || name === 'Me') return base;
     return base + '&name=' + encodeURIComponent(name);
@@ -24,11 +33,13 @@
      that contains an eleven digit number. */
   function qrParse(raw){
     const s = String(raw == null ? '' : raw).trim();
-    const out = { code:'', name:'' };
+    const out = { code:'', name:'', group:false, key:'' };
     if (!s) return out;
     try {
       const u = new URL(s, location.href);
       out.name = String(u.searchParams.get('name') || '').trim().slice(0, 40);
+      out.group = u.searchParams.get('group') === '1' || !!u.searchParams.get('key');
+      out.key = u.searchParams.get('key') || '';
     } catch(_){}
     if (!out.name){
       const m = s.match(/[?&]name=([^&#\s]+)/);
@@ -139,7 +150,8 @@
     scanStop();
     closeModal('scanModal');
     if (got.code === ownCode()){ toast('That is your own code'); return true; }
-    joinCode(got.code, got.name || null);
+    if (got.group || got.key) joinGroup(got.code, got.name || null, got.key || '');
+    else joinCode(got.code, got.name || null);
     return true;
   }
 

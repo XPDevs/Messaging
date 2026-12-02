@@ -85,7 +85,9 @@
       pinned: !!c.pinned,
       since: Number(c.since) || 0,
       peerPub: c.peerPub || null,
-      e2e: c.e2e || null
+      e2e: c.e2e || null,
+      groupKey: typeof c.groupKey === 'string' ? c.groupKey : null,
+      sealed: !!c.sealed
     };
   }
 
@@ -110,6 +112,7 @@
       lc.since = Math.max(lc.since || 0, n.since || 0);
       lc.unread = Math.max(lc.unread || 0, n.unread || 0);
       if (!lc.peerPub && n.peerPub) lc.peerPub = n.peerPub;
+      if (!lc.groupKey && n.groupKey) lc.groupKey = n.groupKey;
       lc.pinned = lc.pinned || n.pinned;
       lc.own = lc.own || n.own;
       lc.group = lc.group || n.group;
